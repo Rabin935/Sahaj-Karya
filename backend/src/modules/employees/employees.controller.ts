@@ -1,0 +1,147 @@
+import { Request, Response } from "../../types/http";
+import { prisma } from "../../lib/prisma";
+import { HttpError } from "../../middleware/errorHandler";
+import { recordAudit, AuditActions } from "../../lib/audit";
+import { decryptField } from "../../lib/crypto";
+import { serializeEmployee, createEmployeeWithUser, encryptEmployeeSecrets, assertSectorExists } from "./employees.service";
+
+export async function getMe(req: Request, res: Response) {
+  if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
+
+  const employee = await prisma.employee.findUnique({ where: { id: req.user!.employeeId } });
+  if (!employee) throw new HttpError(404, "Employee not found");
+
+  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+}
+
+export async function updateMe(req: Request, res: Response) {
+  if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
+  const { phone } = req.body as { phone?: string };
+
+  const employee = await prisma.employee.update({
+    where: { id: req.user!.employeeId },
+    data: { phone },
+  });
+
+  await recordAudit({ actorId: req.user!.id, action: AuditActions.UPDATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip, metadata: { fields: ["phone"] } });
+
+  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+}
+
+export async function listEmployees(req: Request, res: Response) {
+  const { sectorId, status, search, page, pageSize } = req.query as unknown as {
+    sectorId?: string;
+    status?: "active" | "on_leave" | "terminated";
+    search?: string;
+    page: number;
+    pageSize: number;
+  };
+
+  // Managers can list employees to build their team roster (e.g. to assign a
+  // task), but only ever within their own sector — the client-supplied
+  // sectorId is ignored for them and the server-known sectorId wins.
+  const effectiveSectorId = req.user!.role === "manager" ? req.user!.sectorId : sectorId;
+
+  const where = {
+    ...(effectiveSectorId ? { sectorId: effectiveSectorId } : {}),
+    ...(status ? { employmentStatus: status } : {}),
+    ...(search ? { fullName: { contains: search, mode: "insensitive" as const } } : {}),
+  };
+
+  const [total, employees] = await Promise.all([
+    prisma.employee.count({ where }),
+    prisma.employee.findMany({
+      where,
+      include: { user: { select: { id: true, role: true, email: true, isActive: true } } },
+      orderBy: { fullName: "asc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  return res.json({
+    total,
+    page,
+    pageSize,
+    data: employees.map((e) => ({
+      ...serializeEmployee(e, req.user!, e.user?.role),
+      userId: e.user?.id ?? null,
+      email: e.user?.email ?? null,
+      role: e.user?.role ?? null,
+      accountActive: e.user?.isActive ?? null,
+    })),
+  });
+}
+
+export async function getEmployee(req: Request, res: Response) {
+  const employee = await prisma.employee.findUnique({
+    where: { id: req.params.id },
+    include: { user: { select: { id: true, role: true, email: true, isActive: true } } },
+  });
+  if (!employee) throw new HttpError(404, "Employee not found");
+
+  await recordAudit({ actorId: req.user!.id, action: AuditActions.VIEW_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip });
+
+  return res.json({
+    ...serializeEmployee(employee, req.user!, employee.user?.role),
+    userId: employee.user?.id ?? null,
+    email: employee.user?.email ?? null,
+    role: employee.user?.role ?? null,
+    accountActive: employee.user?.isActive ?? null,
+  });
+}
+
+export async function createEmployee(req: Request, res: Response) {
+  const { employee, user } = await createEmployeeWithUser(req.body);
+
+  await recordAudit({ actorId: req.user!.id, action: AuditActions.CREATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip });
+
+  return res.status(201).json({ ...serializeEmployee(employee, req.user!, user.role), email: user.email, role: user.role });
+}
+
+export async function updateEmployee(req: Request, res: Response) {
+  const existing = await prisma.employee.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new HttpError(404, "Employee not found");
+
+  const { nationalId, bankAccountNo, sectorId, ...rest } = req.body as Record<string, unknown>;
+
+  if (sectorId) await assertSectorExists(sectorId as string);
+
+  const secrets =
+    nationalId || bankAccountNo
+      ? encryptEmployeeSecrets({
+          nationalId: (nationalId as string) ?? decryptField(existing.nationalId),
+          bankAccountNo: (bankAccountNo as string) ?? decryptField(existing.bankAccountNo),
+        })
+      : {};
+
+  const employee = await prisma.employee.update({
+    where: { id: req.params.id },
+    data: { ...rest, ...(sectorId ? { sectorId } : {}), ...secrets },
+  });
+
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.UPDATE_EMPLOYEE,
+    resourceType: "employee",
+    resourceId: employee.id,
+    ipAddress: req.ip,
+    metadata: { fields: Object.keys(req.body as object) },
+  });
+
+  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+}
+
+export async function deactivateEmployee(req: Request, res: Response) {
+  const employee = await prisma.employee.findUnique({ where: { id: req.params.id } });
+  if (!employee) throw new HttpError(404, "Employee not found");
+
+  await prisma.$transaction([
+    prisma.employee.update({ where: { id: employee.id }, data: { employmentStatus: "terminated" } }),
+    prisma.user.updateMany({ where: { employeeId: employee.id }, data: { isActive: false } }),
+  ]);
+
+  await recordAudit({ actorId: req.user!.id, action: AuditActions.DEACTIVATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip });
+
+  return res.status(204).send();
+}

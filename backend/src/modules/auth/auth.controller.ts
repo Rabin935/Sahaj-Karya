@@ -1,0 +1,106 @@
+import { Request, Response } from "../../types/http";
+import { prisma } from "../../lib/prisma";
+import { recordAudit, AuditActions } from "../../lib/audit";
+import { HttpError } from "../../middleware/errorHandler";
+import { signStepUpToken } from "../../middleware/stepUp";
+import {
+  findUserByEmail,
+  verifyPassword,
+  isLocked,
+  registerFailedAttempt,
+  registerSuccessfulLogin,
+  issueTokenPair,
+  rotateTokenPair,
+  revokeRefreshToken,
+  verifyStepUpCredential,
+  REFRESH_COOKIE_NAME,
+  refreshCookieOptions,
+} from "./auth.service";
+
+function publicUser(user: { id: string; email: string; role: string; employeeId: string | null }) {
+  return { id: user.id, email: user.email, role: user.role, employeeId: user.employeeId };
+}
+
+export async function login(req: Request, res: Response) {
+  const { email, password } = req.body as { email: string; password: string };
+
+  const user = await findUserByEmail(email);
+
+  // Constant-shaped response whether the account exists or not, to avoid user enumeration.
+  if (!user || !user.isActive) {
+    await recordAudit({ actorId: null, action: AuditActions.LOGIN_FAILURE, resourceType: "user", metadata: { email }, ipAddress: req.ip });
+    throw new HttpError(401, "Invalid email or password");
+  }
+
+  if (isLocked(user)) {
+    await recordAudit({ actorId: user.id, action: AuditActions.LOGIN_FAILURE, resourceType: "user", resourceId: user.id, metadata: { reason: "locked" }, ipAddress: req.ip });
+    throw new HttpError(423, "Account temporarily locked due to repeated failed login attempts. Try again later.");
+  }
+
+  const validPassword = await verifyPassword(user, password);
+  if (!validPassword) {
+    const { locked } = await registerFailedAttempt(user);
+    await recordAudit({
+      actorId: user.id,
+      action: locked ? AuditActions.ACCOUNT_LOCKED : AuditActions.LOGIN_FAILURE,
+      resourceType: "user",
+      resourceId: user.id,
+      ipAddress: req.ip,
+    });
+    throw new HttpError(401, "Invalid email or password");
+  }
+
+  await registerSuccessfulLogin(user.id);
+  const { accessToken, refreshToken } = await issueTokenPair(user);
+
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
+  await recordAudit({ actorId: user.id, action: AuditActions.LOGIN_SUCCESS, resourceType: "user", resourceId: user.id, ipAddress: req.ip });
+
+  return res.json({ accessToken, user: publicUser(user) });
+}
+
+export async function refresh(req: Request, res: Response) {
+  const token = req.cookies?.[REFRESH_COOKIE_NAME];
+  if (!token) throw new HttpError(401, "No refresh token provided");
+
+  try {
+    const { accessToken, refreshToken, user } = await rotateTokenPair(token);
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
+    await recordAudit({ actorId: user.id, action: AuditActions.TOKEN_REFRESH, resourceType: "user", resourceId: user.id, ipAddress: req.ip });
+    return res.json({ accessToken, user: publicUser(user) });
+  } catch (err) {
+    res.clearCookie(REFRESH_COOKIE_NAME, { path: "/api/auth" });
+    if (err instanceof HttpError && err.message.includes("reuse")) {
+      await recordAudit({ actorId: null, action: AuditActions.TOKEN_REUSE_DETECTED, resourceType: "user", ipAddress: req.ip });
+    }
+    throw err;
+  }
+}
+
+export async function logout(req: Request, res: Response) {
+  const token = req.cookies?.[REFRESH_COOKIE_NAME];
+  if (token) {
+    await revokeRefreshToken(token);
+  }
+  res.clearCookie(REFRESH_COOKIE_NAME, { path: "/api/auth" });
+  await recordAudit({ actorId: req.user?.id ?? null, action: AuditActions.LOGOUT, resourceType: "user", resourceId: req.user?.id, ipAddress: req.ip });
+  return res.status(204).send();
+}
+
+export async function mfaVerify(req: Request, res: Response) {
+  const { otp, password } = req.body as { otp?: string; password?: string };
+
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) throw new HttpError(404, "User not found");
+
+  const valid = await verifyStepUpCredential(user, { otp, password });
+  if (!valid) {
+    await recordAudit({ actorId: user.id, action: "STEP_UP_FAILURE", resourceType: "user", resourceId: user.id, ipAddress: req.ip });
+    throw new HttpError(401, "Verification failed");
+  }
+
+  const stepUpToken = signStepUpToken(user.id);
+  await recordAudit({ actorId: user.id, action: AuditActions.MFA_VERIFIED, resourceType: "user", resourceId: user.id, ipAddress: req.ip });
+
+  return res.json({ stepUpToken, expiresInSeconds: 300 });
+}
