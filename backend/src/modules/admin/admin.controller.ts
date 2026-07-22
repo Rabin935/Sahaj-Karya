@@ -62,12 +62,20 @@ export async function getAuditLogs(req: Request, res: Response) {
 }
 
 export async function employeeSearchReport(req: Request, res: Response) {
-  const { name = "" } = req.query as { name?: string };
-  const query = `SELECT id::text AS id, full_name, position FROM employees
-    WHERE full_name ILIKE '%${name}%' ORDER BY full_name ASC`;
-  const rows = await prisma.$queryRawUnsafe(query);
+  const { name } = req.query as unknown as { name: string };
+  const employees = await prisma.employee.findMany({
+    where: { fullName: { contains: name, mode: "insensitive" } },
+    select: { id: true, fullName: true, position: true },
+    orderBy: { fullName: "asc" },
+  });
 
-  return res.json({ data: rows });
+  return res.json({
+    data: employees.map((employee) => ({
+      id: employee.id,
+      full_name: employee.fullName,
+      position: employee.position,
+    })),
+  });
 }
 
 export async function getConfig(_req: Request, res: Response) {
