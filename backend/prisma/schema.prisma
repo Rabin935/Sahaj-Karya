@@ -1,0 +1,363 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  employee
+  manager
+  hr_staff
+  admin
+}
+
+enum EmploymentStatus {
+  active
+  on_leave
+  terminated
+}
+
+enum PayrollBatchStatus {
+  draft
+  approved
+  disbursing
+  completed
+  partial_failure
+}
+
+enum TransactionStatus {
+  pending
+  success
+  failed
+}
+
+enum LeaveType {
+  sick
+  annual
+  unpaid
+  other
+}
+
+enum LeaveStatus {
+  pending
+  approved
+  rejected
+}
+
+enum DisciplinaryStatus {
+  open
+  investigating
+  closed
+}
+
+enum DocType {
+  id_proof
+  contract
+  certificate
+  payslip
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+}
+
+enum TaskStatus {
+  pending
+  in_progress
+  submitted
+  approved
+  rejected
+}
+
+enum SubmissionReviewStatus {
+  pending
+  approved
+  changes_requested
+  rejected
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id                String    @id @default(uuid())
+  employeeId        String?   @unique @map("employee_id")
+  email             String    @unique
+  passwordHash      String    @map("password_hash")
+  role              UserRole  @default(employee)
+  mfaSecret         String?   @map("mfa_secret")
+  mfaEnabled        Boolean   @default(false) @map("mfa_enabled")
+  lastLoginAt       DateTime? @map("last_login_at")
+  failedLoginCount  Int       @default(0) @map("failed_login_count")
+  lockedUntil       DateTime? @map("locked_until")
+  isActive          Boolean   @default(true) @map("is_active")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  employee          Employee? @relation("UserEmployee", fields: [employeeId], references: [id])
+
+  filedDisciplinary     DisciplinaryCase[]      @relation("FiledBy")
+  uploadedDocuments     Document[]              @relation("UploadedBy")
+  reviewsGiven          PerformanceReview[]     @relation("ReviewerUser")
+  leaveDecisions        LeaveRequest[]          @relation("ApprovedByUser")
+  tasksAssigned         Task[]                  @relation("AssignedByUser")
+  submissionsReviewed   TaskSubmission[]        @relation("ReviewedByUser")
+  payrollBatchesRun     PayrollBatch[]          @relation("RunByUser")
+  auditLogs             AuditLog[]              @relation("ActorUser")
+
+  @@map("users")
+}
+
+model Employee {
+  id                String            @id @default(uuid())
+  fullName          String            @map("full_name")
+  nationalId        String            @map("national_id") // [ENC] AES-256-GCM
+  sectorId          String            @map("sector_id")
+  managerId         String?           @map("manager_id")
+  position          String
+  dateJoined        DateTime          @map("date_joined") @db.Date
+  bankAccountNo     String            @map("bank_account_no") // [ENC] AES-256-GCM
+  employmentStatus  EmploymentStatus  @default(active) @map("employment_status")
+  phone             String?
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  sector            Sector            @relation(fields: [sectorId], references: [id])
+  manager           Employee?         @relation("EmployeeManager", fields: [managerId], references: [id])
+  reports           Employee[]        @relation("EmployeeManager")
+  user              User?             @relation("UserEmployee")
+
+  headOfSectors     Sector[]          @relation("SectorHeadManager")
+  payrollRecords    PayrollRecord[]
+  payrollTxns       PayrollTransaction[]
+  leaveRequests     LeaveRequest[]
+  performanceReviews PerformanceReview[] @relation("RevieweeEmployee")
+  disciplinaryCases DisciplinaryCase[]
+  documents         Document[]        @relation("OwnerEmployee")
+  tasksAssigned     Task[]            @relation("AssignedToEmployee")
+  submissions       TaskSubmission[]  @relation("SubmittedByEmployee")
+  attendance        Attendance[]
+
+  @@index([sectorId])
+  @@index([managerId])
+  @@map("employees")
+}
+
+model Sector {
+  id             String     @id @default(uuid())
+  name           String     @unique
+  headManagerId  String?    @map("head_manager_id")
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  headManager    Employee?  @relation("SectorHeadManager", fields: [headManagerId], references: [id])
+  employees      Employee[]
+  tasks          Task[]
+
+  @@map("sectors")
+}
+
+model PayrollRecord {
+  id             String   @id @default(uuid())
+  employeeId     String   @map("employee_id")
+  baseSalary     String   @map("base_salary") // [ENC] AES-256-GCM, decimal stored as encrypted string
+  allowances     Decimal  @default(0) @db.Decimal(12, 2)
+  taxBracket     String   @map("tax_bracket")
+  effectiveFrom  DateTime @map("effective_from") @db.Date
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  employee       Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId])
+  @@map("payroll_records")
+}
+
+model PayrollBatch {
+  id        String              @id @default(uuid())
+  runBy     String              @map("run_by")
+  period    String
+  status    PayrollBatchStatus  @default(draft)
+  createdAt DateTime            @default(now()) @map("created_at")
+  approvedAt DateTime?          @map("approved_at")
+  disbursedAt DateTime?         @map("disbursed_at")
+
+  runByUser User                @relation("RunByUser", fields: [runBy], references: [id])
+  transactions PayrollTransaction[]
+
+  @@unique([period])
+  @@map("payroll_batches")
+}
+
+model PayrollTransaction {
+  id              String             @id @default(uuid())
+  batchId         String             @map("batch_id")
+  employeeId      String             @map("employee_id")
+  amount          Decimal            @db.Decimal(12, 2)
+  gatewayRefId    String?            @map("gateway_ref_id")
+  idempotencyKey  String             @unique @map("idempotency_key")
+  status          TransactionStatus  @default(pending)
+  failureReason   String?            @map("failure_reason")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  batch           PayrollBatch       @relation(fields: [batchId], references: [id])
+  employee        Employee           @relation(fields: [employeeId], references: [id])
+
+  @@index([batchId])
+  @@index([employeeId])
+  @@map("payroll_transactions")
+}
+
+model LeaveRequest {
+  id          String      @id @default(uuid())
+  employeeId  String      @map("employee_id")
+  type        LeaveType
+  startDate   DateTime    @map("start_date") @db.Date
+  endDate     DateTime    @map("end_date") @db.Date
+  reason      String?
+  status      LeaveStatus @default(pending)
+  approvedBy  String?     @map("approved_by")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  employee    Employee    @relation(fields: [employeeId], references: [id])
+  approver    User?       @relation("ApprovedByUser", fields: [approvedBy], references: [id])
+
+  @@index([employeeId])
+  @@map("leave_requests")
+}
+
+model PerformanceReview {
+  id          String   @id @default(uuid())
+  employeeId  String   @map("employee_id")
+  reviewerId  String   @map("reviewer_id")
+  period      String
+  rating      Int
+  comments    String?  // sanitized on input
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  employee    Employee @relation("RevieweeEmployee", fields: [employeeId], references: [id])
+  reviewer    User     @relation("ReviewerUser", fields: [reviewerId], references: [id])
+
+  @@index([employeeId])
+  @@map("performance_reviews")
+}
+
+model DisciplinaryCase {
+  id          String              @id @default(uuid())
+  employeeId  String              @map("employee_id")
+  filedBy     String              @map("filed_by")
+  category    String
+  description String              // [ENC] AES-256-GCM
+  status      DisciplinaryStatus  @default(open)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  employee    Employee            @relation(fields: [employeeId], references: [id])
+  filedByUser User                @relation("FiledBy", fields: [filedBy], references: [id])
+
+  @@index([employeeId])
+  @@map("disciplinary_cases")
+}
+
+model Document {
+  id          String   @id @default(uuid())
+  employeeId  String   @map("employee_id")
+  docType     DocType  @map("doc_type")
+  storageKey  String   @unique @map("storage_key")
+  originalName String  @map("original_name")
+  mimeType    String   @map("mime_type")
+  sizeBytes   Int      @map("size_bytes")
+  uploadedBy  String   @map("uploaded_by")
+  isVerified  Boolean  @default(false) @map("is_verified")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  employee    Employee @relation("OwnerEmployee", fields: [employeeId], references: [id])
+  uploadedByUser User  @relation("UploadedBy", fields: [uploadedBy], references: [id])
+
+  @@index([employeeId])
+  @@map("documents")
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  sectorId    String     @map("sector_id")
+  assignedBy  String     @map("assigned_by")
+  assignedTo  String     @map("assigned_to")
+  priority    TaskPriority @default(medium)
+  deadline    DateTime?
+  status      TaskStatus @default(pending)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  sector      Sector     @relation(fields: [sectorId], references: [id])
+  assignedByUser User    @relation("AssignedByUser", fields: [assignedBy], references: [id])
+  assignedToEmployee Employee @relation("AssignedToEmployee", fields: [assignedTo], references: [id])
+  submissions TaskSubmission[]
+
+  @@index([sectorId])
+  @@index([assignedTo])
+  @@map("tasks")
+}
+
+model TaskSubmission {
+  id              String                  @id @default(uuid())
+  taskId          String                  @map("task_id")
+  submittedBy     String                  @map("submitted_by")
+  fileStorageKey  String?                 @map("file_storage_key")
+  notes           String?                 // sanitized
+  reviewedBy      String?                 @map("reviewed_by")
+  reviewStatus    SubmissionReviewStatus  @default(pending) @map("review_status")
+  reviewComment   String?                 @map("review_comment")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+
+  task            Task                    @relation(fields: [taskId], references: [id])
+  submittedByEmployee Employee            @relation("SubmittedByEmployee", fields: [submittedBy], references: [id])
+  reviewedByUser  User?                   @relation("ReviewedByUser", fields: [reviewedBy], references: [id])
+
+  @@index([taskId])
+  @@map("task_submissions")
+}
+
+model Attendance {
+  id          String    @id @default(uuid())
+  employeeId  String    @map("employee_id")
+  checkIn     DateTime? @map("check_in")
+  checkOut    DateTime? @map("check_out")
+  date        DateTime  @db.Date
+
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+
+  @@unique([employeeId, date])
+  @@map("attendance")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorId       String?  @map("actor_id")
+  action        String
+  resourceType  String   @map("resource_type")
+  resourceId    String?  @map("resource_id")
+  ipAddress     String?  @map("ip_address")
+  metadata      Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  actor         User?    @relation("ActorUser", fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
