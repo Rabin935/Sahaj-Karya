@@ -12,3 +12,12 @@ export const auditLogQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+export const employeeSearchReportQuerySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[a-zA-Z\s.'-]+$/, "Name may only contain letters, spaces, apostrophes, hyphens, and periods"),
+});
