@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import morgan from "morgan";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { sanitizeInput } from "./middleware/sanitizeInput";
 
 import authRoutes from "./modules/auth/auth.routes";
 import employeesRoutes from "./modules/employees/employees.routes";
@@ -33,6 +34,7 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.json({ limit: "2mb" }));
+app.use(sanitizeInput);
 app.use(morgan(env.isProduction ? "combined" : "dev"));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
