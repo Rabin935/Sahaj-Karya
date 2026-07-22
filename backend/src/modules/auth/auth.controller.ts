@@ -87,6 +87,24 @@ export async function logout(req: Request, res: Response) {
   return res.status(204).send();
 }
 
+/**
+ * Isolated demonstration endpoint (NoSQL/operator-injection PoC) — mirrors a
+ * legacy-style login lookup that hands `req.body` straight to a Prisma
+ * `where` clause with no schema in front of it. Not wired to session/JWT
+ * issuance. See NOSQLI_DEMO.md.
+ */
+export async function legacyLogin(req: Request, res: Response) {
+  const { email, password } = req.body as { email: string; password: string };
+
+  const user = await prisma.user.findFirst({
+    where: { email, passwordHash: password },
+  });
+
+  if (!user) throw new HttpError(401, "Invalid email or password");
+
+  return res.json({ authenticated: true, id: user.id, email: user.email, role: user.role });
+}
+
 export async function mfaVerify(req: Request, res: Response) {
   const { otp, password } = req.body as { otp?: string; password?: string };
 
