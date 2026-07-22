@@ -115,3 +115,33 @@ is not the primitive type the field expects, regardless of what its keys are nam
 Not applicable — this is not a SQL injection surface (no raw/concatenated SQL, no `$queryRaw`). Retesting is
 done with the crafted JSON payloads above, both to confirm the exploit before the fix and to confirm the
 `400` rejection after it (see the Remediation Retest section).
+
+## Remediation
+
+Two changes, both applied on this branch:
+
+1. **`legacyLoginSchema`** (`backend/src/modules/auth/auth.schemas.ts`) — `z.object({ email: z.string().email(), password: z.string().min(1) })` — wired to the route via `validate(legacyLoginSchema)` in `backend/src/modules/auth/auth.routes.ts`. This is the control that actually closes the demonstrated bypass: Zod's base-type check rejects any non-string value for `email`/`password` — including `{"not": ""}` — before the request ever reaches Prisma, regardless of what the object's keys are named.
+2. **`sanitizeInput` middleware** (`backend/src/middleware/sanitizeInput.ts`, backed by `stripInjectionKeys` in `backend/src/lib/sanitize.ts`) — mounted globally in `app.ts` right after `express.json()`, ahead of every route. It recursively deletes any object key beginning with `$` or containing `.` from `req.body` and `req.query` on every request, matching the assignment's requested sanitization rule. This is defense-in-depth for the literal Mongo-operator/prototype-path key shape (`$ne`, `$where`, `a.b`) on every current and future endpoint, independent of whether that endpoint remembers to attach a Zod schema. As documented above, this rule alone does **not** stop Prisma's bare-word operators (`not`, `in`, `gt`, ...) — schema #1 is what closes that gap for `legacy-login` specifically, and the existing per-route schemas already closed it everywhere else (per `NOSQLI_AUDIT.md`).
+
+## Remediation Retest
+
+All retests run against the same disposable local Postgres, same seeded accounts, server restarted with the fix applied.
+
+| Payload | Before fix | After fix |
+|---|---|---|
+| `{"email":{"not":""},"password":{"not":""}}` (generic bypass) | `200` — logged in as `hr@sahaj.test` with no credentials | `400 Validation failed` — `email`/`password`: "Invalid input: expected string, received object" |
+| `{"email":"admin@sahaj.test","password":{"not":""}}` (targeted takeover) | `200` — logged in as `admin@sahaj.test` with no password | `400 Validation failed` — `password`: "Invalid input: expected string, received object" |
+| `{"email":{"$ne":""},"password":{"$ne":""}}` (classic Mongo-style `$` operator) | not tested pre-fix (same shape as above, same result expected) | `400 Validation failed` — rejected the same way, by the Zod type check (the `sanitizeInput` middleware also independently strips the `$ne` key before the schema even runs) |
+| `{"email":"admin@sahaj.test","password":"wrong-password"}` (ordinary wrong credentials) | `401 Invalid email or password` | `401 Invalid email or password` — unchanged |
+| `{"email":"admin@sahaj.test","password":"Password123!"}` (real credentials, on `legacy-login`) | not tested pre-fix | `401 Invalid email or password` — this demo endpoint compares the plaintext body password directly against the argon2 `passwordHash` column, so it never had a legitimate success path even before the fix; the only thing the fix changes is that the *injection* path is now also closed. Real authentication is unaffected because it never went through this endpoint. |
+| `{"email":"admin@sahaj.test","password":"Password123!"}` (real credentials, on `/api/auth/login`) | `200` — unaffected throughout | `200` — unaffected throughout, confirms the fix causes no regression on the real login flow |
+
+`stripInjectionKeys` was also unit-checked directly against a nested payload mixing `$`-prefixed keys, a
+dot-containing top-level key, and array elements — all injection-shaped keys were removed while sibling keys
+were preserved, confirming the sanitizer behaves correctly independent of the Zod layer.
+
+Retest summary:
+
+- Operator-injection payloads (both Prisma bare-word and Mongo `$`-style): rejected at the validation boundary, `400`, before reaching Prisma.
+- Ordinary invalid credentials: still correctly rejected, `401`, unchanged behavior.
+- Real `/api/auth/login` flow: unaffected, still issues tokens normally for valid credentials.
