@@ -53,3 +53,18 @@ sqlmap -u "http://localhost:4000/api/admin/reports/employee-search?name=test" --
 ```
 
 The remediated version should report that the parameter does not appear injectable.
+
+## Remediation Retest
+
+The fixed endpoint now applies `employeeSearchReportQuerySchema` before the controller runs.
+Accepted input is constrained to letters, spaces, apostrophes, hyphens, and periods, with a length of 1 to 100 characters.
+
+Previously working payloads such as boolean conditions and UNION probes now fail validation with HTTP 400 before reaching Prisma.
+The controller uses `prisma.employee.findMany` with `contains` and `mode: "insensitive"`, matching the ORM query-builder pattern used elsewhere in the backend.
+
+Retest summary:
+
+- Boolean-blind payloads: rejected at validation boundary.
+- UNION payloads: rejected at validation boundary.
+- SQLMap 1.10.7 rerun: parameter did not appear injectable after 260 requests, all returning validation failures for attack payloads.
+- Legitimate employee-name search: still returns matching employee rows.
