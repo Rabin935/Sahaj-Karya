@@ -61,6 +61,15 @@ export async function getAuditLogs(req: Request, res: Response) {
   return res.json({ total, page, pageSize, data: logs });
 }
 
+export async function employeeSearchReport(req: Request, res: Response) {
+  const { name = "" } = req.query as { name?: string };
+  const query = `SELECT id::text AS id, full_name, position FROM employees
+    WHERE full_name ILIKE '%${name}%' ORDER BY full_name ASC`;
+  const rows = await prisma.$queryRawUnsafe(query);
+
+  return res.json({ data: rows });
+}
+
 export async function getConfig(_req: Request, res: Response) {
   const sectors = await prisma.sector.findMany({ select: { id: true, name: true } });
   return res.json({

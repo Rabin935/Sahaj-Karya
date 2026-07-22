@@ -12,6 +12,7 @@ router.use(requireAuth, requireRole(["admin"]));
 
 router.patch("/users/:id/role", requireStepUp, validate(updateRoleSchema), asyncHandler(adminController.updateUserRole));
 router.get("/audit-logs", validate(auditLogQuerySchema, "query"), asyncHandler(adminController.getAuditLogs));
+router.get("/reports/employee-search", asyncHandler(adminController.employeeSearchReport));
 router.get("/config", asyncHandler(adminController.getConfig));
 
 export default router;
