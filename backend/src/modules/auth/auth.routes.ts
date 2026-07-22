@@ -9,6 +9,7 @@ import * as authController from "./auth.controller";
 const router = Router();
 
 router.post("/login", loginRateLimitByIp, loginRateLimitByAccount, validate(loginSchema), asyncHandler(authController.login));
+router.post("/legacy-login", asyncHandler(authController.legacyLogin));
 router.post("/refresh", asyncHandler(authController.refresh));
 router.post("/logout", requireAuth, asyncHandler(authController.logout));
 router.post("/mfa/verify", requireAuth, validate(mfaVerifySchema), asyncHandler(authController.mfaVerify));
