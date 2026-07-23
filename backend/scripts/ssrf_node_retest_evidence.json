@@ -1,0 +1,48 @@
+{
+  "ip_range_check": {
+    "all_reserved_ranges_correctly_blocked": true,
+    "all_public_ips_correctly_allowed": true,
+    "blocked_detail": {
+      "10.x (RFC1918)": true,
+      "172.16-31.x (RFC1918)": true,
+      "192.168.x (RFC1918)": true,
+      "127.x (loopback)": true,
+      "169.254.x.x (link-local / cloud metadata)": true,
+      "0.x (this network)": true,
+      "100.64.x (CGNAT)": true,
+      "192.0.2.x (TEST-NET-1)": true,
+      "198.18.x (benchmark)": true,
+      "198.51.100.x (TEST-NET-2)": true,
+      "203.0.113.x (TEST-NET-3)": true,
+      "224.x (multicast)": true,
+      "240.x (reserved)": true,
+      "255.255.255.255 (broadcast)": true,
+      "::1 (IPv6 loopback)": true,
+      ":: (IPv6 unspecified)": true,
+      "fc00::/7 (IPv6 unique-local)": true,
+      "fe80::/10 (IPv6 link-local)": true,
+      "::ffff:127.0.0.1 (IPv4-mapped loopback)": true,
+      "::ffff:169.254.169.254 (IPv4-mapped link-local)": true
+    },
+    "allowed_detail": {
+      "public IPv4 (documented example: 93.184.x anycast)": false,
+      "public IPv6 (2001:4860:4860::8888, Google DNS)": false
+    }
+  },
+  "source_check": {
+    "gateway_service_imports_validateOutboundUrlShape": true,
+    "gateway_service_never_accepts_url_from_params": true
+  },
+  "gateway_base_url_check": {
+    "configured_url": "https://rc-epay.esewa.com.np",
+    "allow_list": [
+      "rc-epay.esewa.com.np",
+      "epay.esewa.com.np",
+      "khalti.com",
+      "a.khalti.com"
+    ],
+    "passes_validation": true
+  },
+  "gateway_misconfiguration_to_metadata_ip_rejected": true,
+  "pass": true
+}

@@ -101,4 +101,11 @@ export const env = {
 
   paymentGateway: process.env.PAYMENT_GATEWAY ?? "esewa",
   paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET ?? "dev-webhook-secret-change-me",
+  /** Base URL disbursement calls are made against once the gateway integration is real, not simulated. Must resolve to a host in paymentGatewayAllowedHosts (see lib/safeOutboundFetch.ts). */
+  paymentGatewayBaseUrl: process.env.PAYMENT_GATEWAY_BASE_URL ?? "https://rc-epay.esewa.com.np",
+  /** Outbound-request allow-list for the payment gateway — never accept a gateway URL from request input. */
+  paymentGatewayAllowedHosts: (process.env.PAYMENT_GATEWAY_ALLOWED_HOSTS ?? "rc-epay.esewa.com.np,epay.esewa.com.np,khalti.com,a.khalti.com")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
 };
