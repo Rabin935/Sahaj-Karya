@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
 import { enforceAllowedHost } from "./middleware/allowedHost";
 import { enforceCsrfOrigin } from "./middleware/csrf";
+import { corsOptions } from "./lib/corsOptions";
 import { safeJsonReviver } from "./lib/sanitize";
 
 import authRoutes from "./modules/auth/auth.routes";
@@ -53,12 +54,7 @@ app.use(
   })
 );
 app.use(enforceAllowedHost);
-app.use(
-  cors({
-    origin: env.clientOrigin,
-    credentials: true,
-  })
-);
+app.use(cors(corsOptions));
 app.use(cookieParser());
 // Reviver drops __proto__/constructor/prototype at parse time (PP defense).
 app.use(express.json({ limit: "2mb", reviver: safeJsonReviver }));

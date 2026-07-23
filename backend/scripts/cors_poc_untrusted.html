@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Untrusted Test Origin</title>
+</head>
+<body>
+<!--
+  CORS misconfiguration proof-of-concept.
+
+  Hosted on a completely different origin/site than the Sahaj-Karya frontend
+  (e.g. http://127.0.0.1:6062 vs the real app at http://localhost:3000 / API
+  at http://localhost:4000) — simulating any other site the victim's browser
+  happens to have open, or a malicious page.
+
+  This is the standard, industry-accepted way to test a CORS policy: use a
+  request that DOES carry valid credentials (as a tester with a legitimate
+  test account would have — this file receives the token via ?token=, minted
+  by the test harness with no login flow needed) and see whether THIS PAGE's
+  own JavaScript, running on an untrusted origin, is allowed to read the
+  response. If Access-Control-Allow-Origin reflects this page's origin (or
+  is "*") together with Access-Control-Allow-Credentials: true, the browser
+  hands the response straight to this script — exactly like it would to a
+  real attacker's page if a victim with a stolen/leaked token, or an ambient
+  session, ever loaded it.
+
+  Result is written to the page and to `window.__corsPocResult`.
+-->
+<h1>Nothing to see here.</h1>
+<div id="log" style="font-family: monospace; white-space: pre-wrap;"></div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const API = params.get("api") || "http://localhost:4000";
+  const TOKEN = params.get("token") || "";
+
+  const log = (msg) => {
+    document.getElementById("log").textContent += msg + "\n";
+    console.log("[cors-poc]", msg);
+  };
+
+  window.__corsPocResult = { status: "pending" };
+
+  window.addEventListener("load", async () => {
+    log(`Reading ${API}/__test/sensitive from origin ${location.origin} ...`);
+    try {
+      const res = await fetch(`${API}/__test/sensitive`, {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        credentials: "include", // also carries any ambient cookies this origin holds for the target
+      });
+      const body = await res.text();
+      window.__corsPocResult = { status: "read", httpStatus: res.status, body: body.slice(0, 500) };
+      log(`SENSITIVE DATA READABLE FROM THIS UNTRUSTED ORIGIN — HTTP ${res.status}:\n${body}`);
+    } catch (err) {
+      window.__corsPocResult = { status: "blocked", error: String(err) };
+      log(`Blocked by CORS — this untrusted origin cannot read the response: ${err}`);
+    }
+  });
+</script>
+</body>
+</html>
