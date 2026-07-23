@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { asyncHandler, HttpError } from "../../middleware/errorHandler";
+import { fileDownloadRateLimitByIp } from "../../middleware/rateLimit";
 import { prisma } from "../../lib/prisma";
 import { verifyDownloadToken, readFile } from "../../lib/storage";
 
@@ -13,6 +14,7 @@ const router = Router();
  */
 router.get(
   "/:token",
+  fileDownloadRateLimitByIp,
   asyncHandler(async (req, res) => {
     let payload;
     try {

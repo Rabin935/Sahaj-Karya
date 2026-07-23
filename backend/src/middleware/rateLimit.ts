@@ -33,3 +33,39 @@ export const loginRateLimitByAccount = rateLimit({
   windowSeconds: 15 * 60,
   keyFn: (req) => String(req.body?.email ?? "unknown").toLowerCase(),
 });
+
+/**
+ * Step-up/MFA verification accepts a 6-digit OTP or a password fallback —
+ * both brute-forceable — but had no rate limiting at all. Keyed by the
+ * already-authenticated caller's user id (requireAuth runs before this).
+ */
+export const mfaRateLimitByAccount = rateLimit({
+  keyPrefix: "mfa-account",
+  max: 10,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.user?.id ?? "unknown",
+});
+
+/** Refresh-token rotation endpoint — coarse per-IP throttle against abuse/DoS. */
+export const refreshRateLimitByIp = rateLimit({
+  keyPrefix: "refresh-ip",
+  max: 60,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.ip ?? "unknown",
+});
+
+/** Payment gateway webhook — HMAC-verified, but still worth an IP-based ceiling against flooding. */
+export const webhookRateLimitByIp = rateLimit({
+  keyPrefix: "webhook-ip",
+  max: 100,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.ip ?? "unknown",
+});
+
+/** Signed file-download tokens have no session — throttle token-guessing/scraping by IP. */
+export const fileDownloadRateLimitByIp = rateLimit({
+  keyPrefix: "file-download-ip",
+  max: 30,
+  windowSeconds: 60,
+  keyFn: (req) => req.ip ?? "unknown",
+});
