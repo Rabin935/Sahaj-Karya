@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
 import { enforceAllowedHost } from "./middleware/allowedHost";
 import { enforceCsrfOrigin } from "./middleware/csrf";
+import { rejectAmbiguousBodyHeaders } from "./middleware/rejectAmbiguousBodyHeaders";
 import { corsOptions } from "./lib/corsOptions";
 import { safeJsonReviver } from "./lib/sanitize";
 
@@ -54,6 +55,8 @@ app.use(
   })
 );
 app.use(enforceAllowedHost);
+// Reject CL+TE / duplicate / obfuscated framing before any body parser runs.
+app.use(rejectAmbiguousBodyHeaders);
 app.use(cors(corsOptions));
 app.use(cookieParser());
 // Reviver drops __proto__/constructor/prototype at parse time (PP defense).
