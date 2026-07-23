@@ -1,0 +1,19 @@
+{
+  "scrubbed": {
+    "password": "[REDACTED]",
+    "authorization": "[REDACTED]",
+    "nationalId": "[REDACTED]",
+    "baseSalary": "[REDACTED]",
+    "path": "/api/test"
+  },
+  "sanitized": "No payroll record for [id]",
+  "maskedNid": "*******6789",
+  "password_redacted": true,
+  "auth_redacted": true,
+  "nid_redacted": true,
+  "salary_redacted": true,
+  "uuid_stripped": true,
+  "path_stripped": true,
+  "nid_masked": true,
+  "pass": true
+}

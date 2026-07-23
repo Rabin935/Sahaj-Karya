@@ -1,0 +1,49 @@
+{
+  "timestamp": "2026-07-23T09:38:43Z",
+  "branch_note": "worked on existing branch; no new git branch created",
+  "phases": {
+    "A_vulnerable": {
+      "client_error_has_stack": true,
+      "client_error_has_uuid": true,
+      "log_has_password": true,
+      "employee_has_plaintext_nid": true,
+      "employee_has_salary": true,
+      "disclosed": true
+    },
+    "B_hardened": {
+      "client_error_no_stack": true,
+      "client_error_no_uuid": true,
+      "log_password_redacted": true,
+      "log_auth_redacted": true,
+      "log_nid_redacted": true,
+      "log_salary_redacted": true,
+      "employee_nid_masked": true,
+      "employee_no_salary": true,
+      "safe": true
+    }
+  },
+  "samples": {
+    "A_client_error": {
+      "error": "No payroll record configured for employee a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "stack": "Error: No payroll record configured for employee a1b2c3d4-e5f6-7890-abcd-ef1234567890\n    at computeNetPay (C:\\\\Users\\\\dev\\\\Sahaj-Karya\\\\backend\\\\src\\\\modules\\\\payroll\\\\payroll.service.ts:38:11)\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)",
+      "path": "C:\\Users\\dev\\Sahaj-Karya\\backend\\src\\modules\\payroll\\payroll.service.ts"
+    },
+    "B_client_error": {
+      "error": "Internal server error"
+    },
+    "B_scrubbed_log": {
+      "password": "[REDACTED]",
+      "authorization": "[REDACTED]",
+      "nationalId": "[REDACTED]",
+      "baseSalary": "[REDACTED]",
+      "path": "/api/payroll/me"
+    },
+    "B_employee": {
+      "id": "emp-1",
+      "fullName": "Alice Employee",
+      "nationalId": "******6789",
+      "bankAccountNo": "******3210"
+    }
+  },
+  "pass": true
+}
