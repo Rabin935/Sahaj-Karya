@@ -23,7 +23,13 @@ router.post(
   requireRole(["admin"]),
   validate(createSectorSchema),
   asyncHandler(async (req, res) => {
-    const sector = await prisma.sector.create({ data: req.body });
+    const { name, headManagerId } = req.body as { name: string; headManagerId?: string | null };
+    const sector = await prisma.sector.create({
+      data: {
+        name,
+        ...(headManagerId !== undefined ? { headManagerId } : {}),
+      },
+    });
     await recordAudit({ actorId: req.user!.id, action: "CREATE_SECTOR", resourceType: "sector", resourceId: sector.id, ipAddress: req.ip });
     res.status(201).json(sector);
   })
@@ -37,7 +43,14 @@ router.patch(
     const existing = await prisma.sector.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new HttpError(404, "Sector not found");
 
-    const sector = await prisma.sector.update({ where: { id: req.params.id }, data: req.body });
+    const { name, headManagerId } = req.body as { name?: string; headManagerId?: string | null };
+    const sector = await prisma.sector.update({
+      where: { id: req.params.id },
+      data: {
+        ...(name !== undefined ? { name } : {}),
+        ...(headManagerId !== undefined ? { headManagerId } : {}),
+      },
+    });
     await recordAudit({ actorId: req.user!.id, action: "UPDATE_SECTOR", resourceType: "sector", resourceId: sector.id, ipAddress: req.ip, metadata: { before: existing, after: sector } });
     res.json(sector);
   })

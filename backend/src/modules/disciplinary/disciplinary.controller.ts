@@ -43,9 +43,24 @@ export async function updateCase(req: Request, res: Response) {
 
   await assertNotPeerHrRecord(req, existing.employeeId);
 
-  const updated = await prisma.disciplinaryCase.update({ where: { id: req.params.id }, data: req.body });
+  // Allowlisted fields only — never `data: req.body` (mass-assignment).
+  const { status, category } = req.body as { status?: "open" | "investigating" | "closed"; category?: string };
+  const updated = await prisma.disciplinaryCase.update({
+    where: { id: req.params.id },
+    data: {
+      ...(status !== undefined ? { status } : {}),
+      ...(category !== undefined ? { category } : {}),
+    },
+  });
 
-  await recordAudit({ actorId: req.user!.id, action: AuditActions.UPDATE_DISCIPLINARY_CASE, resourceType: "disciplinary_case", resourceId: updated.id, ipAddress: req.ip, metadata: { fields: Object.keys(req.body as object) } });
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.UPDATE_DISCIPLINARY_CASE,
+    resourceType: "disciplinary_case",
+    resourceId: updated.id,
+    ipAddress: req.ip,
+    metadata: { fields: Object.keys(req.body as object) },
+  });
 
   return res.json({ ...updated, description: decryptField(updated.description) });
 }

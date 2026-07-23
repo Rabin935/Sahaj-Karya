@@ -7,6 +7,7 @@ import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
 import { enforceAllowedHost } from "./middleware/allowedHost";
+import { safeJsonReviver } from "./lib/sanitize";
 
 import authRoutes from "./modules/auth/auth.routes";
 import employeesRoutes from "./modules/employees/employees.routes";
@@ -35,7 +36,8 @@ app.use(
   })
 );
 app.use(cookieParser());
-app.use(express.json({ limit: "2mb" }));
+// Reviver drops __proto__/constructor/prototype at parse time (PP defense).
+app.use(express.json({ limit: "2mb", reviver: safeJsonReviver }));
 app.use(sanitizeInput);
 app.use(morgan(env.isProduction ? "combined" : "dev"));
 

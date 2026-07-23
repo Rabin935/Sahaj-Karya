@@ -5,19 +5,32 @@ export function sanitizePlainText(input: string): string {
   return DOMPurify.sanitize(input, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim();
 }
 
+/** Mongo-style operators / path keys — never legitimate request field names. */
 const INJECTION_KEY_PATTERN = /^\$|\./;
 
+/** Prototype-pollution / mass-assignment gadget keys. */
+const DANGEROUS_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+export function isDangerousKey(key: string): boolean {
+  return DANGEROUS_KEYS.has(key) || INJECTION_KEY_PATTERN.test(key);
+}
+
 /**
- * Recursively strips any object key beginning with "$" or containing "."
- * from parsed JSON (req.body/req.query). These are the operator/path
- * syntax used by MongoDB-style query languages ($ne, $gt, "a.b") and have
- * no legitimate use as a field name anywhere in this API's request bodies
- * or query strings — a key matching this shape only ever appears when a
- * client is attempting operator injection.
+ * JSON.parse reviver: drop dangerous keys at parse time so they never enter
+ * the object graph (defense in depth ahead of Zod .strict()).
+ */
+export function safeJsonReviver(key: string, value: unknown): unknown {
+  if (key && isDangerousKey(key)) {
+    return undefined;
+  }
+  return value;
+}
+
+/**
+ * Recursively strips injection / PP keys from parsed JSON (req.body/req.query).
+ * Builds a null-prototype object so assignment cannot touch Object.prototype.
  *
- * This is defense-in-depth, not the primary control: per-route Zod schemas
- * (see middleware/validate.ts) are what actually reject a client-supplied
- * object where a scalar is expected, regardless of how its keys are named.
+ * Defense-in-depth alongside per-route Zod `.strict()` schemas.
  */
 export function stripInjectionKeys<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -25,9 +38,9 @@ export function stripInjectionKeys<T>(value: T): T {
   }
 
   if (value !== null && typeof value === "object" && !(value instanceof Date)) {
-    const clean: Record<string, unknown> = {};
+    const clean: Record<string, unknown> = Object.create(null);
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (INJECTION_KEY_PATTERN.test(key)) continue;
+      if (isDangerousKey(key)) continue;
       clean[key] = stripInjectionKeys(val);
     }
     return clean as T;

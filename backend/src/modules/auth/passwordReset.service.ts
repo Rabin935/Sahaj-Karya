@@ -5,6 +5,8 @@ import { kvStore } from "../../lib/kvStore";
 import { buildPasswordResetLink, buildInviteLink } from "../../lib/appUrl";
 import { sendEmail, renderPasswordResetEmail, renderInviteEmail } from "../../lib/mailer";
 import { HttpError } from "../../middleware/errorHandler";
+import { passwordResetTokenPayloadSchema } from "../../lib/strictSchema";
+import { safeJsonReviver } from "../../lib/sanitize";
 
 const RESET_TTL_SECONDS = 15 * 60;
 const INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -58,9 +60,10 @@ export async function confirmPasswordReset(token: string, newPassword: string): 
     throw new HttpError(400, "Invalid or expired reset token");
   }
 
-  let payload: { userId: string };
+  let payload: { userId: string; email: string };
   try {
-    payload = JSON.parse(raw) as { userId: string };
+    const parsed = JSON.parse(raw, safeJsonReviver);
+    payload = passwordResetTokenPayloadSchema.parse(parsed);
   } catch {
     throw new HttpError(400, "Invalid or expired reset token");
   }

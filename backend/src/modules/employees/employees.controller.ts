@@ -115,21 +115,39 @@ export async function updateEmployee(req: Request, res: Response) {
 
   await assertNotPeerHrRecord(req, existing.id, "employee record");
 
-  const { nationalId, bankAccountNo, sectorId, ...rest } = req.body as Record<string, unknown>;
+  // Explicit allowlist — never spread ...rest into Prisma (mass-assignment).
+  const { fullName, nationalId, bankAccountNo, sectorId, managerId, position, employmentStatus, phone } = req.body as {
+    fullName?: string;
+    nationalId?: string;
+    bankAccountNo?: string;
+    sectorId?: string;
+    managerId?: string | null;
+    position?: string;
+    employmentStatus?: "active" | "on_leave" | "terminated";
+    phone?: string;
+  };
 
-  if (sectorId) await assertSectorExists(sectorId as string);
+  if (sectorId) await assertSectorExists(sectorId);
 
   const secrets =
     nationalId || bankAccountNo
       ? encryptEmployeeSecrets({
-          nationalId: (nationalId as string) ?? decryptField(existing.nationalId),
-          bankAccountNo: (bankAccountNo as string) ?? decryptField(existing.bankAccountNo),
+          nationalId: nationalId ?? decryptField(existing.nationalId),
+          bankAccountNo: bankAccountNo ?? decryptField(existing.bankAccountNo),
         })
       : {};
 
   const employee = await prisma.employee.update({
     where: { id: req.params.id },
-    data: { ...rest, ...(sectorId ? { sectorId } : {}), ...secrets },
+    data: {
+      ...(fullName !== undefined ? { fullName } : {}),
+      ...(sectorId !== undefined ? { sectorId } : {}),
+      ...(managerId !== undefined ? { managerId } : {}),
+      ...(position !== undefined ? { position } : {}),
+      ...(employmentStatus !== undefined ? { employmentStatus } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...secrets,
+    },
   });
 
   await recordAudit({
