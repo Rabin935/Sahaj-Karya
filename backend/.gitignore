@@ -10,30 +10,7 @@ var/
 
 
 
-
         
-audit: review error handlers, API responses, and logs for over-exposed detail
-
-
-modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:   
-        modified:  
-
-Untracked files:
-  (use "git add <file>..." to include in what will be committed)
-        Information_Disclosure_Report.md
-        Information_Disclosure_Report.pdf
-        
-        
-        backend/scripts/info_disclosure_demo_evidence.json
-        
-        backend/scripts/info_disclosure_node_retest_evidence.json
+ 
 
 

@@ -1,0 +1,17 @@
+{
+  "parsed_keys": [
+    "status",
+    "filedBy",
+    "isAdmin"
+  ],
+  "cleaned_keys": [
+    "status",
+    "filedBy",
+    "isAdmin"
+  ],
+  "no_pp_keys": true,
+  "extras_strict_rejected": true,
+  "filedBy_strict_rejected": true,
+  "strict_error": "Unrecognized keys: \"isAdmin\", \"role\"",
+  "pass": true
+}
