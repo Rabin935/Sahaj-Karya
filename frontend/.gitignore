@@ -61,5 +61,3 @@ File_Upload_Security_Report.md
         backend/scripts/upload_node_retest_evidence.json
         backend/scripts/upload_security_demo.py
 
-
-audit: review upload endpoints for missing MIME/size validation and filename trust
