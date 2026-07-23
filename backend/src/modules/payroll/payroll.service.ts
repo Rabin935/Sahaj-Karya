@@ -9,6 +9,7 @@ import {
   assertPayrollDisburseAllowed,
   type PayrollBatchStatus,
 } from "../../lib/workflow";
+import { emitPayrollStatus } from "../../realtime/notify";
 
 function periodToDateRange(period: string): { start: Date; end: Date; daysInMonth: number } {
   const [year, month] = period.split("-").map(Number);
@@ -125,7 +126,9 @@ export async function approveBatch(batchId: string, approverUserId: string) {
     });
   }
 
-  return prisma.payrollBatch.findUniqueOrThrow({ where: { id: batchId } });
+  const approved = await prisma.payrollBatch.findUniqueOrThrow({ where: { id: batchId } });
+  emitPayrollStatus({ batchId: approved.id, status: approved.status, period: approved.period });
+  return approved;
 }
 
 export async function disburseBatch(batchId: string, disburserUserId: string) {
@@ -150,6 +153,8 @@ export async function disburseBatch(batchId: string, disburserUserId: string) {
       code: "INVALID_BATCH_TRANSITION",
     });
   }
+
+  emitPayrollStatus({ batchId, status: "disbursing", period: batch.period });
 
   let anyFailed = false;
 
@@ -195,11 +200,13 @@ export async function disburseBatch(batchId: string, disburserUserId: string) {
   }
 
   const finalStatus = anyFailed ? "partial_failure" : "completed";
-  return prisma.payrollBatch.update({
+  const finished = await prisma.payrollBatch.update({
     where: { id: batchId },
     data: { status: finalStatus, disbursedAt: new Date() },
     include: { transactions: true },
   });
+  emitPayrollStatus({ batchId: finished.id, status: finished.status, period: finished.period });
+  return finished;
 }
 
 async function generatePayslip(employeeId: string, period: string, amount: number, gatewayRefId: string, generatedByUserId: string) {

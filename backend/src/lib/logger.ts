@@ -37,8 +37,15 @@ export function scrubForLog<T>(input: T): T {
 }
 
 const redactFormat = winston.format((info) => {
-  const scrubbed = scrubForLog(info) as winston.Logform.TransformableInfo;
-  return scrubbed;
+  // Mutate in place so winston LEVEL/MESSAGE symbols survive (required by colorize).
+  for (const [k, v] of Object.entries(info)) {
+    if (k === "level" || k === "message" || k === "timestamp" || k === "stack") continue;
+    info[k] = scrubValue(k, v, 0);
+  }
+  if (typeof info.message === "string") {
+    info.message = scrubValue("message", info.message, 0) as string;
+  }
+  return info;
 });
 
 export const logger = winston.createLogger({
