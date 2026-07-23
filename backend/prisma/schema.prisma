@@ -261,7 +261,7 @@ model DisciplinaryCase {
   employeeId  String              @map("employee_id")
   filedBy     String              @map("filed_by")
   category    String
-  description String              // [ENC] AES-256-GCM
+  description String              // [ENC] AES-256-GCM, sanitized on input
   status      DisciplinaryStatus  @default(open)
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
@@ -295,7 +295,7 @@ model Document {
 model Task {
   id          String     @id @default(uuid())
   title       String
-  description String?
+  description String?    // sanitized on input
   sectorId    String     @map("sector_id")
   assignedBy  String     @map("assigned_by")
   assignedTo  String     @map("assigned_to")

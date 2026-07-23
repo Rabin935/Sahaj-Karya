@@ -1,0 +1,15 @@
+{
+  "source_check": {
+    "disciplinary_controller_calls_sanitizePlainText": true,
+    "disciplinary_controller_no_longer_encrypts_raw_input": true,
+    "tasks_controller_calls_sanitizePlainText": true
+  },
+  "payload_neutralization": {
+    "disciplinary_sanitized_output": "Repeated lateness in Q2.  Manager notified.",
+    "disciplinary_script_tag_removed": true,
+    "task_sanitized_output": "Missed deadline on the Q2 report.  Escalated to HR.",
+    "task_style_block_removed": true,
+    "task_exfil_domain_removed": true
+  },
+  "pass": true
+}
