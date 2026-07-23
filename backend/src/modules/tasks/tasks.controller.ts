@@ -3,8 +3,8 @@ import { prisma } from "../../lib/prisma";
 import { HttpError } from "../../middleware/errorHandler";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { sanitizePlainText } from "../../lib/sanitize";
-import { assertSafeUpload } from "../../lib/fileValidation";
-import { buildStorageKey, saveFile, readFile } from "../../lib/storage";
+import { assertSafeUpload, sniffStoredUpload } from "../../lib/fileValidation";
+import { buildStorageKey, saveFile, readFile, signDownloadToken } from "../../lib/storage";
 
 export async function createTask(req: Request, res: Response) {
   const { title, description, assignedTo, priority, deadline } = req.body as {
@@ -70,7 +70,7 @@ export async function submitTask(req: Request, res: Response) {
 
   let fileStorageKey: string | undefined;
   if (req.file) {
-    await assertSafeUpload(req.file.buffer);
+    await assertSafeUpload(req.file.buffer, req.file.originalname);
     fileStorageKey = buildStorageKey();
     await saveFile(fileStorageKey, req.file.buffer);
   }
@@ -118,9 +118,15 @@ export async function reviewSubmission(req: Request, res: Response) {
   return res.json(updated);
 }
 
+/**
+ * After ownership/role authorization, mint a short-lived signed URL.
+ * Bytes are never streamed here — clients fetch /api/files/:token.
+ */
 export async function getSubmissionFile(req: Request, res: Response) {
   const submission = await prisma.taskSubmission.findUnique({ where: { id: req.params.subId }, include: { task: true } });
-  if (!submission || submission.taskId !== req.params.id || !submission.fileStorageKey) throw new HttpError(404, "File not found");
+  if (!submission || submission.taskId !== req.params.id || !submission.fileStorageKey) {
+    throw new HttpError(404, "File not found");
+  }
 
   const isOwner = submission.submittedBy === req.user!.employeeId;
   const isSectorManager = req.user!.role === "manager" && submission.task.sectorId === req.user!.sectorId;
@@ -131,6 +137,15 @@ export async function getSubmissionFile(req: Request, res: Response) {
   }
 
   const buffer = await readFile(submission.fileStorageKey);
-  res.setHeader("Cache-Control", "no-store");
-  return res.send(buffer);
+  const safe = await sniffStoredUpload(buffer);
+
+  const { token, expiresInSeconds } = signDownloadToken({
+    storageKey: submission.fileStorageKey,
+    resourceType: "task_submission",
+    resourceId: submission.id,
+    mimeType: safe.mime,
+    downloadName: safe.safeOriginalName,
+  });
+
+  return res.json({ url: `/api/files/${token}`, expiresInSeconds });
 }

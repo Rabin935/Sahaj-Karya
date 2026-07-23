@@ -23,8 +23,8 @@ export async function uploadDocument(req: Request, res: Response) {
   const employee = await prisma.employee.findUnique({ where: { id: targetEmployeeId } });
   if (!employee) throw new HttpError(404, "Employee not found");
 
-  // Magic-byte sniffing — extension / client Content-Type are never trusted.
-  const { mime } = await assertSafeUpload(file.buffer);
+  // Magic-byte sniffing + extension allow-list — client MIME/name never trusted alone.
+  const { mime, safeOriginalName } = await assertSafeUpload(file.buffer, file.originalname);
 
   const storageKey = buildStorageKey();
   await saveFile(storageKey, file.buffer);
@@ -34,7 +34,7 @@ export async function uploadDocument(req: Request, res: Response) {
       employeeId: targetEmployeeId,
       docType: docType as never,
       storageKey,
-      originalName: file.originalname,
+      originalName: safeOriginalName,
       mimeType: mime,
       sizeBytes: file.size,
       uploadedBy: req.user!.id,
@@ -44,7 +44,8 @@ export async function uploadDocument(req: Request, res: Response) {
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.UPLOAD_DOCUMENT, resourceType: "document", resourceId: document.id, ipAddress: req.ip });
 
-  return res.status(201).json({ id: document.id, storageKey: document.storageKey, docType: document.docType, isVerified: document.isVerified });
+  // Do not return a direct filesystem path — clients must mint a signed URL.
+  return res.status(201).json({ id: document.id, docType: document.docType, isVerified: document.isVerified });
 }
 
 export async function listDocuments(req: Request, res: Response) {
@@ -81,7 +82,13 @@ export async function getSignedUrl(req: Request, res: Response) {
   const document = await prisma.document.findUnique({ where: { id: req.params.id } });
   if (!document) throw new HttpError(404, "Document not found");
 
-  const { token, expiresInSeconds } = signDownloadToken(document.id, document.storageKey);
+  const { token, expiresInSeconds } = signDownloadToken({
+    storageKey: document.storageKey,
+    resourceType: "document",
+    resourceId: document.id,
+    mimeType: document.mimeType,
+    downloadName: document.originalName,
+  });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.GENERATE_SIGNED_URL, resourceType: "document", resourceId: document.id, ipAddress: req.ip });
 
