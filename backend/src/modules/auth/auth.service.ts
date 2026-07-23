@@ -134,6 +134,9 @@ export async function verifyStepUpCredential(user: User, input: { otp?: string; 
 export const REFRESH_COOKIE_NAME = "refresh_token";
 
 export function refreshCookieOptions() {
+  // Refresh tokens are never readable by JS (httpOnly), never sent cross-site
+  // (SameSite=strict), and only over TLS in production (Secure).
+  // Rotation + reuse detection live in rotateTokenPair() via Redis family/jti.
   return {
     httpOnly: true,
     secure: env.isProduction,

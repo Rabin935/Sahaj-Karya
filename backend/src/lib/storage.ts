@@ -4,6 +4,10 @@ import path from "path";
 import { v4 as uuidv4 } from "uuid";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
+import { JWT_ALGORITHMS } from "./jwt";
+
+const SIGN_OPTIONS: jwt.SignOptions = { algorithm: JWT_ALGORITHMS[0] };
+const VERIFY_OPTIONS: jwt.VerifyOptions = { algorithms: [...JWT_ALGORITHMS] };
 
 /**
  * Local-disk implementation of the "Upload Service" described in the
@@ -39,14 +43,16 @@ interface DownloadTokenPayload {
 /** Short-lived signed URL token (5-10 min), generated per request after an authorization check. */
 export function signDownloadToken(documentId: string, storageKey: string): { token: string; expiresInSeconds: number } {
   const expiresInSeconds = env.signedUrlTtlMin * 60;
-  const token = jwt.sign({ documentId, storageKey, purpose: "file_download" } satisfies DownloadTokenPayload, env.jwtAccessSecret, {
-    expiresIn: expiresInSeconds,
-  });
+  const token = jwt.sign(
+    { documentId, storageKey, purpose: "file_download" } satisfies DownloadTokenPayload,
+    env.jwtAccessSecret,
+    { ...SIGN_OPTIONS, expiresIn: expiresInSeconds },
+  );
   return { token, expiresInSeconds };
 }
 
 export function verifyDownloadToken(token: string): DownloadTokenPayload {
-  const payload = jwt.verify(token, env.jwtAccessSecret) as DownloadTokenPayload;
+  const payload = jwt.verify(token, env.jwtAccessSecret, VERIFY_OPTIONS) as DownloadTokenPayload;
   if (payload.purpose !== "file_download") {
     throw new Error("Invalid download token");
   }

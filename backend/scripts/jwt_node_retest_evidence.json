@@ -1,0 +1,13 @@
+{
+  "library": "jsonwebtoken",
+  "algorithms_allow_list": [
+    "HS256"
+  ],
+  "results": {
+    "legit": "OK",
+    "forged_weak_secret": "REJECTED: invalid signature",
+    "alg_none": "REJECTED: jwt signature is required",
+    "signed_alg": "HS256"
+  },
+  "pass": true
+}

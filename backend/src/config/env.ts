@@ -11,6 +11,63 @@ function required(name: string): string {
   return value;
 }
 
+/** Reject short / dictionary secrets. Override only for isolated attack demos. */
+const MIN_JWT_SECRET_BYTES = 32;
+const WEAK_SECRET_BLOCKLIST = new Set([
+  "secret",
+  "password",
+  "changeme",
+  "jwt_secret",
+  "access",
+  "refresh",
+  "123456",
+  "qwerty",
+]);
+
+function requireStrongJwtSecret(name: string): string {
+  const value = required(name);
+  if (process.env.JWT_ALLOW_WEAK_SECRETS === "1") {
+    // Isolated attack demos only — never enable in production.
+    return value;
+  }
+  const buf = Buffer.from(value, "utf8");
+  if (buf.length < MIN_JWT_SECRET_BYTES) {
+    throw new Error(
+      `${name} must be at least ${MIN_JWT_SECRET_BYTES} bytes of high-entropy material ` +
+        `(got ${buf.length}). Generate with: node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`,
+    );
+  }
+  if (WEAK_SECRET_BLOCKLIST.has(value.toLowerCase())) {
+    throw new Error(`${name} matches a known-weak dictionary value; rotate to a random secret`);
+  }
+  // Shannon-ish floor: reject secrets that are almost entirely one character class / repeated.
+  const unique = new Set(value).size;
+  if (unique < 10) {
+    throw new Error(`${name} has insufficient entropy (too few unique characters); rotate the secret`);
+  }
+  return value;
+}
+
+function parseAccessTtl(raw: string | undefined): string {
+  const ttl = raw ?? "15m";
+  // Enforce ≤ 15 minutes for access tokens.
+  const match = /^(\d+)(s|m|h|d)$/i.exec(ttl.trim());
+  if (!match) {
+    throw new Error(`JWT_ACCESS_TTL must look like "15m" or "900s" (got "${ttl}")`);
+  }
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const seconds =
+    unit === "s" ? amount : unit === "m" ? amount * 60 : unit === "h" ? amount * 3600 : amount * 86400;
+  if (seconds > 15 * 60) {
+    throw new Error(`JWT_ACCESS_TTL must be ≤ 15 minutes (got "${ttl}" = ${seconds}s)`);
+  }
+  if (seconds <= 0) {
+    throw new Error(`JWT_ACCESS_TTL must be positive (got "${ttl}")`);
+  }
+  return ttl;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   isProduction: process.env.NODE_ENV === "production",
@@ -19,9 +76,9 @@ export const env = {
 
   databaseUrl: required("DATABASE_URL"),
 
-  jwtAccessSecret: required("JWT_ACCESS_SECRET"),
-  jwtRefreshSecret: required("JWT_REFRESH_SECRET"),
-  jwtAccessTtl: process.env.JWT_ACCESS_TTL ?? "15m",
+  jwtAccessSecret: requireStrongJwtSecret("JWT_ACCESS_SECRET"),
+  jwtRefreshSecret: requireStrongJwtSecret("JWT_REFRESH_SECRET"),
+  jwtAccessTtl: parseAccessTtl(process.env.JWT_ACCESS_TTL),
   jwtRefreshTtlDays: Number(process.env.JWT_REFRESH_TTL_DAYS ?? 7),
 
   fieldEncryptionKey: required("FIELD_ENCRYPTION_KEY"),
