@@ -2,9 +2,10 @@ import multer from "multer";
 import { env } from "../config/env";
 
 /**
- * multer buffers the upload in memory so we can magic-byte sniff it
- * (see lib/fileValidation.ts) before anything touches disk. Extension /
- * client-supplied Content-Type are never trusted on their own.
+ * multer buffers the upload in memory so we can magic-byte sniff it and
+ * enforce the extension allow-list (lib/fileValidation.ts) before anything
+ * touches disk. Client-supplied Content-Type / filename are never trusted alone.
+ * Size is capped via MAX_UPLOAD_MB (default 10).
  */
 export const upload = multer({
   storage: multer.memoryStorage(),
