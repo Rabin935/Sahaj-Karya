@@ -3,6 +3,8 @@ import { prisma } from "../../lib/prisma";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { HttpError } from "../../middleware/errorHandler";
 import { signStepUpToken } from "../../middleware/stepUp";
+import { getAppOrigin } from "../../lib/appUrl";
+import { requestPasswordReset, confirmPasswordReset } from "./passwordReset.service";
 import {
   findUserByEmail,
   verifyPassword,
@@ -122,3 +124,49 @@ export async function mfaVerify(req: Request, res: Response) {
 
   return res.json({ stepUpToken, expiresInSeconds: 300 });
 }
+
+/**
+ * Password-reset request. The emailed link is built from APP_URL only —
+ * Host / X-Forwarded-Host from this request are intentionally ignored.
+ */
+export async function forgotPassword(req: Request, res: Response) {
+  const { email } = req.body as { email: string };
+  const result = await requestPasswordReset(email);
+
+  await recordAudit({
+    actorId: null,
+    action: AuditActions.PASSWORD_RESET_REQUESTED,
+    resourceType: "user",
+    metadata: {
+      email: email.toLowerCase(),
+      // Prove we did not trust the request Host when minting the link.
+      requestHost: req.headers.host ?? null,
+      requestForwardedHost: req.headers["x-forwarded-host"] ?? null,
+      appUrlUsed: getAppOrigin(),
+    },
+    ipAddress: req.ip,
+  });
+
+  // Generic response — do not reveal whether the account exists.
+  const body: Record<string, unknown> = {
+    message: "If an account exists for that email, a reset link has been sent.",
+  };
+  if (result.resetLink) {
+    body.devResetLink = result.resetLink;
+    body.devOutboxPath = result.outboxPath;
+  }
+  return res.json(body);
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  const { token, password } = req.body as { token: string; password: string };
+  await confirmPasswordReset(token, password);
+  await recordAudit({
+    actorId: null,
+    action: AuditActions.PASSWORD_RESET_COMPLETED,
+    resourceType: "user",
+    ipAddress: req.ip,
+  });
+  return res.json({ message: "Password updated. You can log in with your new password." });
+}
+
