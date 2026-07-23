@@ -1,0 +1,9 @@
+{
+  "vulnerable_link": "https://evil-attacker.example/reset-password?token=lab-token",
+  "vulnerable_points_to_attacker": true,
+  "fixed_link": "http://localhost:3000/reset-password?token=lab-token",
+  "fixed_uses_app_url": true,
+  "fixed_ignores_attacker_host": true,
+  "app_url": "http://localhost:3000",
+  "pass": true
+}

@@ -1,0 +1,19 @@
+{
+  "timestamp": "2026-07-23T08:07:04Z",
+  "branch_note": "worked on existing branch; no new git branch created",
+  "phases": {
+    "A_vulnerable": {
+      "forged_host": "evil-attacker.example",
+      "reset_link": "https://evil-attacker.example/reset-password?token=lab-reset-token-demo-only",
+      "points_to_attacker": true
+    },
+    "B_hardened": {
+      "app_url": "http://localhost:3000",
+      "reset_link": "http://localhost:3000/reset-password?token=lab-reset-token-demo-only",
+      "ignores_forged_host": true
+    }
+  },
+  "live_api_probe": null,
+  "nginx_host_allowlist_config": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\deploy\\nginx\\sahajkarya.conf",
+  "pass": true
+}
