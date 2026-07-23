@@ -17,7 +17,14 @@ const outboxDir = path.resolve(process.cwd(), process.env.EMAIL_OUTBOX_DIR ?? ".
  * invite links can be inspected without a real SMTP provider. Production
  * should swap this for SES/SendGrid/etc. while still using buildAppUrl().
  */
-export async function sendEmail(message: OutboundEmail): Promise<{ outboxPath: string }> {
+export async function sendEmail(message: OutboundEmail): Promise<{ outboxPath?: string }> {
+  if (env.isProduction) {
+    // Production: do not write plaintext email bodies (reset tokens) to disk.
+    // Integrate SES/SendGrid here; log only non-sensitive metadata.
+    logger.info("Email dispatch queued", { toDomain: message.to.split("@")[1] ?? "unknown", subject: message.subject });
+    return {};
+  }
+
   fs.mkdirSync(outboxDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const safeTo = message.to.replace(/[^a-z0-9@._+-]/gi, "_");
@@ -28,7 +35,8 @@ export async function sendEmail(message: OutboundEmail): Promise<{ outboxPath: s
     appUrl: env.appUrl,
   };
   fs.writeFileSync(filePath, JSON.stringify(record, null, 2), "utf8");
-  logger.info(`Email queued to outbox for ${message.to}: ${filePath}`);
+  // Log path only — scrubber redacts token-bearing fields if metadata is attached later.
+  logger.info("Email queued to local outbox (dev)", { outbox: path.basename(filePath) });
   return { outboxPath: filePath };
 }
 

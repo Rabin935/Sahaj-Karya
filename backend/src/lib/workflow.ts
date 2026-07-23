@@ -78,10 +78,16 @@ export function assertPayrollApproveAllowed(opts: {
   approverUserId: string;
 }) {
   if (opts.status !== "draft") {
-    throw new HttpError(409, `Batch cannot be approved from status ${opts.status}`);
+    throw new HttpError(409, `Batch cannot be approved from status ${opts.status}`, {
+      publicMessage: "Batch cannot be approved in its current state",
+      code: "INVALID_BATCH_TRANSITION",
+    });
   }
   if (opts.runByUserId === opts.approverUserId) {
-    throw new HttpError(403, "Maker-checker violation: the user who created the draft cannot approve it");
+    throw new HttpError(403, "Maker-checker violation: the user who created the draft cannot approve it", {
+      publicMessage: "A different user must approve this payroll batch",
+      code: "MAKER_CHECKER_VIOLATION",
+    });
   }
 }
 
@@ -92,13 +98,22 @@ export function assertPayrollDisburseAllowed(opts: {
   disburserUserId: string;
 }) {
   if (opts.status !== "approved" && opts.status !== "partial_failure") {
-    throw new HttpError(409, `Batch cannot be disbursed from status ${opts.status}`);
+    throw new HttpError(409, `Batch cannot be disbursed from status ${opts.status}`, {
+      publicMessage: "Batch cannot be disbursed in its current state",
+      code: "INVALID_BATCH_TRANSITION",
+    });
   }
   if (opts.approvedByUserId && opts.approvedByUserId === opts.disburserUserId) {
-    throw new HttpError(403, "Maker-checker violation: the approver cannot also disburse the same batch");
+    throw new HttpError(403, "Maker-checker violation: the approver cannot also disburse the same batch", {
+      publicMessage: "A different user must disburse this payroll batch",
+      code: "MAKER_CHECKER_VIOLATION",
+    });
   }
   // On first disburse from approved, creator must not also pay out.
   if (opts.status === "approved" && opts.runByUserId === opts.disburserUserId) {
-    throw new HttpError(403, "Maker-checker violation: the draft creator cannot disburse the batch");
+    throw new HttpError(403, "Maker-checker violation: the draft creator cannot disburse the batch", {
+      publicMessage: "A different user must disburse this payroll batch",
+      code: "MAKER_CHECKER_VIOLATION",
+    });
   }
 }

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodSchema, ZodError } from "zod";
+import { env } from "../config/env";
 
 type Target = "body" | "query" | "params";
 
@@ -13,6 +14,10 @@ export function validate(schema: ZodSchema, target: Target = "body") {
       return next();
     } catch (err) {
       if (err instanceof ZodError) {
+        // Production: do not return field-level Zod dumps (can leak expected shapes / received values).
+        if (env.isProduction) {
+          return res.status(400).json({ error: "Validation failed" });
+        }
         return res.status(400).json({ error: "Validation failed", details: err.flatten() });
       }
       return next(err);
