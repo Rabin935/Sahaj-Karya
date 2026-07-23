@@ -1,0 +1,115 @@
+{
+  "timestamp": "2026-07-23T07:34:03Z",
+  "branch_note": "worked on existing branch; no new git branch created",
+  "payload_note": "inert lab markers only (no real script/HTML exploit code)",
+  "phases": {
+    "A_vulnerable": {
+      "attacks": [
+        {
+          "description": "Disguised non-image payload named .jpg",
+          "client_filename": "shell.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": true,
+          "stored_as": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\backend\\scripts\\_upload_demo_workdir\\vulnerable_public\\shell.jpg",
+          "public_url": "/uploads/shell.jpg",
+          "trusted_client_mime": "image/jpeg",
+          "bytes_on_disk": 44,
+          "content_prefix": "SAHAJ_LAB_FAKE_SCRIPT_PAYLOAD_NOT_EXECUT",
+          "directly_accessible_from_disk": true
+        },
+        {
+          "description": "Disguised non-image payload named .png",
+          "client_filename": "cert.png",
+          "client_mime": "image/png",
+          "accepted": true,
+          "stored_as": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\backend\\scripts\\_upload_demo_workdir\\vulnerable_public\\cert.png",
+          "public_url": "/uploads/cert.png",
+          "trusted_client_mime": "image/png",
+          "bytes_on_disk": 44,
+          "content_prefix": "SAHAJ_LAB_FAKE_MARKUP_PAYLOAD_NOT_EXECUT",
+          "directly_accessible_from_disk": true
+        },
+        {
+          "description": "Double-extension .php.jpg with non-image bytes",
+          "client_filename": "photo.php.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": true,
+          "stored_as": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\backend\\scripts\\_upload_demo_workdir\\vulnerable_public\\photo.php.jpg",
+          "public_url": "/uploads/photo.php.jpg",
+          "trusted_client_mime": "image/jpeg",
+          "bytes_on_disk": 44,
+          "content_prefix": "SAHAJ_LAB_FAKE_SCRIPT_PAYLOAD_NOT_EXECUT",
+          "directly_accessible_from_disk": true
+        },
+        {
+          "description": "Valid PNG bytes with dangerous .php.jpg name",
+          "client_filename": "id-card.php.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": true,
+          "stored_as": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\backend\\scripts\\_upload_demo_workdir\\vulnerable_public\\id-card.php.jpg",
+          "public_url": "/uploads/id-card.php.jpg",
+          "trusted_client_mime": "image/jpeg",
+          "bytes_on_disk": 70,
+          "content_prefix": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0002\u0000\u0000\u0000\u0090wS\u00de\u0000\u0000\u0000\fIDA",
+          "directly_accessible_from_disk": true
+        }
+      ],
+      "all_malicious_accepted": true
+    },
+    "B_hardened": {
+      "malicious_results": [
+        {
+          "description": "Disguised non-image payload named .jpg",
+          "client_filename": "shell.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": false,
+          "reason": "magic-byte sniff failed / MIME not allow-listed"
+        },
+        {
+          "description": "Disguised non-image payload named .png",
+          "client_filename": "cert.png",
+          "client_mime": "image/png",
+          "accepted": false,
+          "reason": "magic-byte sniff failed / MIME not allow-listed"
+        },
+        {
+          "description": "Double-extension .php.jpg with non-image bytes",
+          "client_filename": "photo.php.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": false,
+          "reason": "magic-byte sniff failed / MIME not allow-listed"
+        },
+        {
+          "description": "Valid PNG bytes with dangerous .php.jpg name",
+          "client_filename": "id-card.php.jpg",
+          "client_mime": "image/jpeg",
+          "accepted": false,
+          "reason": "dangerous extension .php"
+        }
+      ],
+      "all_malicious_rejected": true,
+      "legitimate_png": {
+        "accepted": true,
+        "mime": "image/png",
+        "ext": "png",
+        "storage_key": "c5ffb302-a40f-435f-9766-93f307d7f321",
+        "safe_name": "id-card.png"
+      },
+      "private_signed_access": {
+        "disk_path": "C:\\Users\\Rabin\\Documents\\Developer\\6 sem\\Security project\\Sahaj-Karya\\backend\\scripts\\_upload_demo_workdir\\private_bucket\\c5ffb302-a40f-435f-9766-93f307d7f321",
+        "direct_public_path_exposed": false,
+        "direct_url_would_be": "/uploads/c5ffb302-a40f-435f-9766-93f307d7f321",
+        "signed_url_pattern": "/api/files/signed.7caa2d6fd65846f5b5b12e110b029e08",
+        "access_model": "authorization check -> mint short-lived token -> GET /api/files/:token"
+      },
+      "controls": [
+        "magic-byte content sniffing",
+        "extension allow-list",
+        "UUID rename",
+        "private directory",
+        "signed URLs after auth"
+      ]
+    }
+  },
+  "pass": true
+}

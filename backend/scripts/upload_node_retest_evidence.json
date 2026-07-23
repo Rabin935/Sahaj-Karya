@@ -1,0 +1,36 @@
+{
+  "library": "file-type",
+  "results": {
+    "shell.jpg": {
+      "accepted": false,
+      "reason": "magic/MIME rejected",
+      "detected": null
+    },
+    "cert.png": {
+      "accepted": false,
+      "reason": "magic/MIME rejected",
+      "detected": null
+    },
+    "photo.php.jpg": {
+      "accepted": false,
+      "reason": "magic/MIME rejected",
+      "detected": null
+    },
+    "id-card.php.jpg": {
+      "accepted": false,
+      "reason": "dangerous .php",
+      "detected": {
+        "ext": "png",
+        "mime": "image/png"
+      }
+    },
+    "id-card.png": {
+      "accepted": true,
+      "detected": {
+        "ext": "png",
+        "mime": "image/png"
+      }
+    }
+  },
+  "pass": true
+}
