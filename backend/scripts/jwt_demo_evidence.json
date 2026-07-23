@@ -1,0 +1,31 @@
+{
+  "branch": "jwt-security-hardening",
+  "tooling": "PyJWT + custom jwt_tool-style crack/forge harness",
+  "timestamp": "2026-07-23T06:58:55Z",
+  "phases": {
+    "A_vulnerable": {
+      "weak_secret": "secret",
+      "legit_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLWVtcGxveWVlLTAwMSIsInJvbGUiOiJlbXBsb3llZSIsImVtcGxveWVlSWQiOiJlbXAtMDAxIiwic2VjdG9ySWQiOiJzZWMtZGV2IiwiZXhwIjoxNzg0NzkwODM1fQ.qpIHv2xLZUgzgMQiIOCr_8BDJ9walI_x3QhXl4i2Tmc",
+      "cracked_secret": "secret",
+      "forged_admin_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLWF0dGFja2VyIiwicm9sZSI6ImFkbWluIiwiZW1wbG95ZWVJZCI6bnVsbCwic2VjdG9ySWQiOm51bGwsImV4cCI6MTc4NDc5MDgzNX0.Snnp0SM8_xvprQ1evaU4PqoNWxtf6XVrqx1nQwARzuU",
+      "alg_none_token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ1c2VyLWF0dGFja2VyIiwicm9sZSI6ImFkbWluIiwiZW1wbG95ZWVJZCI6bnVsbCwic2VjdG9ySWQiOm51bGwsImV4cCI6MTc4NDc5MDgzNX0.",
+      "vulnerable_accepts_forged": true,
+      "vulnerable_accepts_alg_none": true,
+      "accepted_role": "admin"
+    },
+    "B_hardened": {
+      "algorithm_allow_list": [
+        "HS256"
+      ],
+      "strong_secret_length_bytes": 59,
+      "legit_verifies": true,
+      "rejection_results": {
+        "forged_with_weak_secret": "REJECTED (InvalidSignatureError: Signature verification failed)",
+        "alg_none": "REJECTED (InvalidAlgorithmError: The specified alg value is not allowed)",
+        "alg_confusion_rs256_header": "REJECTED (InvalidAlgorithmError: The specified alg value is not allowed)"
+      },
+      "dictionary_crack_result": null,
+      "all_attacks_rejected": true
+    }
+  }
+}
