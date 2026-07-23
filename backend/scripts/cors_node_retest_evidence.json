@@ -1,0 +1,35 @@
+{
+  "source_check": {
+    "app_ts_uses_corsOptions": true,
+    "no_hardcoded_wildcard_or_reflect_true_in_corsOptions": true,
+    "corsOptions_sets_credentials_true": true
+  },
+  "preflight_legit_origin": {
+    "status": 204,
+    "allowOrigin": "http://localhost:3000",
+    "allowCredentials": "true",
+    "vary": "Origin, Access-Control-Request-Headers"
+  },
+  "preflight_untrusted_origin": {
+    "status": 500,
+    "allowOrigin": null,
+    "allowCredentials": null,
+    "vary": null
+  },
+  "actual_request_legit_origin": {
+    "status": 401,
+    "allowOrigin": "http://localhost:3000",
+    "allowCredentials": "true"
+  },
+  "actual_request_untrusted_origin": {
+    "status": 500,
+    "allowOrigin": null,
+    "allowCredentials": null
+  },
+  "actual_request_no_origin": {
+    "status": 401,
+    "allowOrigin": null,
+    "allowCredentials": "true"
+  },
+  "pass": true
+}
