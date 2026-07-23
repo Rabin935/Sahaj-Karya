@@ -5,6 +5,13 @@ import { recordAudit, AuditActions } from "../../lib/audit";
 import { sanitizePlainText } from "../../lib/sanitize";
 import { assertSafeUpload, sniffStoredUpload } from "../../lib/fileValidation";
 import { buildStorageKey, saveFile, readFile, signDownloadToken } from "../../lib/storage";
+import {
+  assertTaskNotSelfAssigned,
+  assertTaskSubmittable,
+  assertSubmissionReviewAllowed,
+  type TaskStatus,
+  type SubmissionReviewStatus,
+} from "../../lib/workflow";
 
 export async function createTask(req: Request, res: Response) {
   const { title, description, assignedTo, priority, deadline } = req.body as {
@@ -20,6 +27,7 @@ export async function createTask(req: Request, res: Response) {
   if (employee.sectorId !== req.user!.sectorId) {
     throw new HttpError(403, "You can only assign tasks to employees in your own sector");
   }
+  assertTaskNotSelfAssigned(assignedTo, req.user!.employeeId);
 
   const task = await prisma.task.create({
     data: {
@@ -30,6 +38,7 @@ export async function createTask(req: Request, res: Response) {
       assignedTo,
       priority,
       deadline,
+      status: "pending",
     },
   });
 
@@ -66,6 +75,8 @@ export async function submitTask(req: Request, res: Response) {
     throw new HttpError(403, "You can only submit deliverables for tasks assigned to you");
   }
 
+  assertTaskSubmittable(task.status as TaskStatus);
+
   const { notes } = req.body as { notes?: string };
 
   let fileStorageKey: string | undefined;
@@ -75,12 +86,14 @@ export async function submitTask(req: Request, res: Response) {
     await saveFile(fileStorageKey, req.file.buffer);
   }
 
+  // reviewStatus is never taken from the client — DB default is pending.
   const submission = await prisma.taskSubmission.create({
     data: {
       taskId: task.id,
       submittedBy: req.user!.employeeId!,
       fileStorageKey,
       notes: notes ? sanitizePlainText(notes) : undefined,
+      reviewStatus: "pending",
     },
   });
 
@@ -99,21 +112,43 @@ export async function reviewSubmission(req: Request, res: Response) {
     throw new HttpError(403, "You can only review submissions within your own sector");
   }
 
-  const { reviewStatus, reviewComment } = req.body as { reviewStatus: "approved" | "changes_requested" | "rejected"; reviewComment?: string };
+  assertSubmissionReviewAllowed({
+    submissionStatus: submission.reviewStatus as SubmissionReviewStatus,
+    taskStatus: submission.task.status as TaskStatus,
+    submittedByEmployeeId: submission.submittedBy,
+    reviewerEmployeeId: req.user!.employeeId,
+  });
 
-  const updated = await prisma.taskSubmission.update({
-    where: { id: submission.id },
+  const { reviewStatus, reviewComment } = req.body as {
+    reviewStatus: "approved" | "changes_requested" | "rejected";
+    reviewComment?: string;
+  };
+
+  const updatedCount = await prisma.taskSubmission.updateMany({
+    where: { id: submission.id, reviewStatus: "pending" },
     data: {
       reviewStatus,
       reviewComment: reviewComment ? sanitizePlainText(reviewComment) : undefined,
       reviewedBy: req.user!.id,
     },
   });
+  if (updatedCount.count !== 1) {
+    throw new HttpError(409, "Submission is no longer pending review");
+  }
 
   const taskStatus = reviewStatus === "approved" ? "approved" : reviewStatus === "rejected" ? "rejected" : "in_progress";
   await prisma.task.update({ where: { id: submission.taskId }, data: { status: taskStatus } });
 
-  await recordAudit({ actorId: req.user!.id, action: AuditActions.REVIEW_TASK_SUBMISSION, resourceType: "task_submission", resourceId: submission.id, ipAddress: req.ip, metadata: { reviewStatus } });
+  const updated = await prisma.taskSubmission.findUniqueOrThrow({ where: { id: submission.id } });
+
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.REVIEW_TASK_SUBMISSION,
+    resourceType: "task_submission",
+    resourceId: submission.id,
+    ipAddress: req.ip,
+    metadata: { reviewStatus },
+  });
 
   return res.json(updated);
 }

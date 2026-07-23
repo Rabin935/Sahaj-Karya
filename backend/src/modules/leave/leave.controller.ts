@@ -3,10 +3,12 @@ import { prisma } from "../../lib/prisma";
 import { HttpError } from "../../middleware/errorHandler";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { sanitizePlainText } from "../../lib/sanitize";
+import { assertLeaveDecisionAllowed, type LeaveStatus } from "../../lib/workflow";
 
 export async function createLeaveRequest(req: Request, res: Response) {
   if (!req.user!.employeeId) throw new HttpError(400, "Only employees with a linked profile can request leave");
 
+  // Explicit allow-list — never take status/approvedBy from the client body.
   const { type, startDate, endDate, reason } = req.body as { type: string; startDate: Date; endDate: Date; reason?: string };
   if (endDate < startDate) throw new HttpError(400, "endDate cannot be before startDate");
 
@@ -17,6 +19,8 @@ export async function createLeaveRequest(req: Request, res: Response) {
       startDate,
       endDate,
       reason: reason ? sanitizePlainText(reason) : undefined,
+      status: "pending",
+      approvedBy: null,
     },
   });
 
@@ -43,7 +47,6 @@ export async function getTeamLeave(req: Request, res: Response) {
     return res.json(leaves);
   }
 
-  // HR/Admin can decide on any leave request company-wide, so they need visibility across all sectors.
   const leaves = await prisma.leaveRequest.findMany({
     include: { employee: { select: { fullName: true, id: true } } },
     orderBy: { createdAt: "desc" },
@@ -61,10 +64,23 @@ export async function decideLeave(req: Request, res: Response) {
     throw new HttpError(403, "You can only decide on leave requests within your own sector");
   }
 
-  const updated = await prisma.leaveRequest.update({
-    where: { id: req.params.id },
+  assertLeaveDecisionAllowed({
+    currentStatus: leave.status as LeaveStatus,
+    nextStatus: status,
+    leaveEmployeeId: leave.employeeId,
+    actorEmployeeId: req.user!.employeeId,
+  });
+
+  // Conditional update enforces pending-only at the DB layer (TOCTOU-safe).
+  const updated = await prisma.leaveRequest.updateMany({
+    where: { id: leave.id, status: "pending" },
     data: { status, approvedBy: req.user!.id },
   });
+  if (updated.count !== 1) {
+    throw new HttpError(409, "Leave request is no longer pending");
+  }
+
+  const fresh = await prisma.leaveRequest.findUniqueOrThrow({ where: { id: leave.id } });
 
   await recordAudit({
     actorId: req.user!.id,
@@ -72,8 +88,8 @@ export async function decideLeave(req: Request, res: Response) {
     resourceType: "leave_request",
     resourceId: leave.id,
     ipAddress: req.ip,
-    metadata: { status },
+    metadata: { status, previousStatus: leave.status },
   });
 
-  return res.json(updated);
+  return res.json(fresh);
 }

@@ -86,13 +86,13 @@ export async function listBatches(_req: Request, res: Response) {
 }
 
 export async function approveBatchHandler(req: Request, res: Response) {
-  const batch = await approveBatch(req.params.id);
+  const batch = await approveBatch(req.params.id, req.user!.id);
   await recordAudit({ actorId: req.user!.id, action: AuditActions.APPROVE_PAYROLL, resourceType: "payroll_batch", resourceId: batch.id, ipAddress: req.ip });
   return res.json(batch);
 }
 
 export async function disburseBatchHandler(req: Request, res: Response) {
-  const batch = await disburseBatch(req.params.id);
+  const batch = await disburseBatch(req.params.id, req.user!.id);
   await recordAudit({ actorId: req.user!.id, action: AuditActions.DISBURSE_PAYROLL, resourceType: "payroll_batch", resourceId: batch.id, ipAddress: req.ip, metadata: { status: batch.status } });
   return res.json(batch);
 }
