@@ -7,6 +7,7 @@ import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
 import { enforceAllowedHost } from "./middleware/allowedHost";
+import { enforceCsrfOrigin } from "./middleware/csrf";
 import { safeJsonReviver } from "./lib/sanitize";
 
 import authRoutes from "./modules/auth/auth.routes";
@@ -62,6 +63,8 @@ app.use(cookieParser());
 // Reviver drops __proto__/constructor/prototype at parse time (PP defense).
 app.use(express.json({ limit: "2mb", reviver: safeJsonReviver }));
 app.use(sanitizeInput);
+// CSRF defense-in-depth: reject cross-site POST/PUT/PATCH/DELETE by Origin/Referer.
+app.use(enforceCsrfOrigin);
 app.use(morgan(env.isProduction ? "combined" : "dev"));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
