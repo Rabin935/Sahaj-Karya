@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { asyncHandler, HttpError } from "../../middleware/errorHandler";
 import { validate } from "../../middleware/validate";
+import { webhookRateLimitByIp } from "../../middleware/rateLimit";
 import { prisma } from "../../lib/prisma";
 import { recordAudit } from "../../lib/audit";
 import { verifyWebhookSignature } from "./gateway.service";
@@ -15,6 +16,7 @@ const router = Router();
  */
 router.post(
   "/esewa",
+  webhookRateLimitByIp,
   validate(webhookSchema),
   asyncHandler(async (req, res) => {
     const { transactionId, status, gatewayRefId, signature } = req.body as {

@@ -3,15 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { HttpError } from "../../middleware/errorHandler";
 import { encryptField, decryptField } from "../../lib/crypto";
 import { recordAudit, AuditActions } from "../../lib/audit";
-
-async function assertNotPeerHrRecord(req: Request, employeeId: string) {
-  if (req.user!.role !== "hr_staff") return; // only HR staff is subject to peer-isolation; admin is exempt
-
-  const targetUser = await prisma.user.findUnique({ where: { employeeId }, select: { role: true } });
-  if (targetUser?.role === "hr_staff") {
-    throw new HttpError(403, "HR Staff cannot access another HR Staff member's disciplinary records. Admin access required.");
-  }
-}
+import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
 
 export async function createCase(req: Request, res: Response) {
   const { employeeId, category, description } = req.body as { employeeId: string; category: string; description: string };
@@ -19,7 +11,7 @@ export async function createCase(req: Request, res: Response) {
   const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
   if (!employee) throw new HttpError(404, "Employee not found");
 
-  await assertNotPeerHrRecord(req, employeeId);
+  await assertNotPeerHrRecord(req, employeeId, "disciplinary records");
 
   const disciplinaryCase = await prisma.disciplinaryCase.create({
     data: {

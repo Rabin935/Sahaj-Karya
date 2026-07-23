@@ -35,6 +35,6 @@ router.get(
 
 // --- dynamic :employeeId routes last ---
 router.get("/:employeeId", requireRole(["hr_staff", "admin"]), asyncHandler(payrollController.getEmployeeSalary));
-router.patch("/:employeeId", requireRole(["hr_staff", "admin"]), validate(updateSalarySchema), asyncHandler(payrollController.updateSalary));
+router.patch("/:employeeId", requireRole(["hr_staff", "admin"]), requireStepUp, validate(updateSalarySchema), asyncHandler(payrollController.updateSalary));
 
 export default router;

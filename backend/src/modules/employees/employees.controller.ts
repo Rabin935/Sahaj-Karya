@@ -4,6 +4,7 @@ import { HttpError } from "../../middleware/errorHandler";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { decryptField } from "../../lib/crypto";
 import { serializeEmployee, createEmployeeWithUser, encryptEmployeeSecrets, assertSectorExists } from "./employees.service";
+import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
 
 export async function getMe(req: Request, res: Response) {
   if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
@@ -92,6 +93,15 @@ export async function getEmployee(req: Request, res: Response) {
 }
 
 export async function createEmployee(req: Request, res: Response) {
+  const { role } = req.body as { role: string };
+
+  // Only an admin may provision an hr_staff/admin account — otherwise an
+  // hr_staff caller (allowed to hit this endpoint to onboard employees/
+  // managers) could self-escalate by creating a fresh admin or hr_staff user.
+  if ((role === "admin" || role === "hr_staff") && req.user!.role !== "admin") {
+    throw new HttpError(403, "Only an admin can create hr_staff or admin accounts");
+  }
+
   const { employee, user } = await createEmployeeWithUser(req.body);
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.CREATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip });
@@ -102,6 +112,8 @@ export async function createEmployee(req: Request, res: Response) {
 export async function updateEmployee(req: Request, res: Response) {
   const existing = await prisma.employee.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new HttpError(404, "Employee not found");
+
+  await assertNotPeerHrRecord(req, existing.id, "employee record");
 
   const { nationalId, bankAccountNo, sectorId, ...rest } = req.body as Record<string, unknown>;
 
