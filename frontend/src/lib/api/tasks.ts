@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiUrl } from "./client";
 import type { Task, TaskPriority, SubmissionReviewStatus } from "./types";
 
 export function createTask(input: { title: string; description?: string; assignedTo: string; priority: TaskPriority; deadline?: string }) {
@@ -24,11 +24,8 @@ export function reviewSubmission(taskId: string, subId: string, input: { reviewS
   return apiFetch(`/api/tasks/${taskId}/submissions/${subId}/review`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
-/** The submission file route requires the caller's Bearer token, so it can't be a plain <a href> — fetch as a blob and open that instead. */
+/** Mint a short-lived signed URL (after auth), then open /api/files/:token — never a direct disk path. */
 export async function openSubmissionFile(taskId: string, subId: string) {
-  const res = await apiFetch<Response>(`/api/tasks/${taskId}/submissions/${subId}/file`, { raw: true });
-  const blob = await res.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  window.open(blobUrl, "_blank", "noopener,noreferrer");
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+  const { url } = await apiFetch<{ url: string; expiresInSeconds: number }>(`/api/tasks/${taskId}/submissions/${subId}/file`);
+  window.open(apiUrl(url), "_blank", "noopener,noreferrer");
 }
