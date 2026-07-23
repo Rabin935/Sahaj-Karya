@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { decryptField, encryptField } from "../../lib/crypto";
 import { HttpError } from "../../middleware/errorHandler";
 import { recordAudit, AuditActions } from "../../lib/audit";
+import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
 import { createDraftBatch, approveBatch, disburseBatch } from "./payroll.service";
 
 function serializeRecord(record: { id: string; baseSalary: string; allowances: unknown; taxBracket: string; effectiveFrom: Date }) {
@@ -29,6 +30,7 @@ export async function getMyPayroll(req: Request, res: Response) {
 }
 
 export async function getEmployeeSalary(req: Request, res: Response) {
+  await assertNotPeerHrRecord(req, req.params.employeeId, "salary record");
   const records = await prisma.payrollRecord.findMany({ where: { employeeId: req.params.employeeId }, orderBy: { effectiveFrom: "desc" } });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.VIEW_SALARY, resourceType: "employee", resourceId: req.params.employeeId, ipAddress: req.ip });
@@ -37,6 +39,7 @@ export async function getEmployeeSalary(req: Request, res: Response) {
 }
 
 export async function updateSalary(req: Request, res: Response) {
+  await assertNotPeerHrRecord(req, req.params.employeeId, "salary record");
   const { baseSalary, allowances, taxBracket, effectiveFrom } = req.body as {
     baseSalary: number;
     allowances: number;

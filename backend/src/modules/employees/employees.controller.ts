@@ -141,7 +141,8 @@ export async function updateEmployee(req: Request, res: Response) {
     metadata: { fields: Object.keys(req.body as object) },
   });
 
-  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+  const targetUser = await prisma.user.findUnique({ where: { employeeId: employee.id }, select: { role: true } });
+  return res.json(serializeEmployee(employee, req.user!, targetUser?.role));
 }
 
 export async function deactivateEmployee(req: Request, res: Response) {

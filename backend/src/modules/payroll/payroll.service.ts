@@ -35,7 +35,12 @@ export async function computeNetPay(employeeId: string, period: string) {
     where: { employeeId },
     orderBy: { effectiveFrom: "desc" },
   });
-  if (!record) throw new HttpError(400, `No payroll record configured for employee ${employeeId}`);
+  if (!record) {
+    throw new HttpError(400, `No payroll record configured for employee ${employeeId}`, {
+      publicMessage: "No payroll record configured for this employee",
+      code: "PAYROLL_RECORD_MISSING",
+    });
+  }
 
   const { start, end, daysInMonth } = periodToDateRange(period);
 
@@ -114,7 +119,10 @@ export async function approveBatch(batchId: string, approverUserId: string) {
     data: { status: "approved", approvedAt: new Date(), approvedBy: approverUserId },
   });
   if (updated.count !== 1) {
-    throw new HttpError(409, `Batch cannot be approved from status ${batch.status}`);
+    throw new HttpError(409, `Batch cannot be approved from status ${batch.status}`, {
+      publicMessage: "Batch cannot be approved in its current state",
+      code: "INVALID_BATCH_TRANSITION",
+    });
   }
 
   return prisma.payrollBatch.findUniqueOrThrow({ where: { id: batchId } });
@@ -137,7 +145,10 @@ export async function disburseBatch(batchId: string, disburserUserId: string) {
     data: { status: "disbursing" },
   });
   if (claimed.count !== 1) {
-    throw new HttpError(409, `Batch cannot be disbursed from status ${batch.status}`);
+    throw new HttpError(409, `Batch cannot be disbursed from status ${batch.status}`, {
+      publicMessage: "Batch cannot be disbursed in its current state",
+      code: "INVALID_BATCH_TRANSITION",
+    });
   }
 
   let anyFailed = false;

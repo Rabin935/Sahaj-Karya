@@ -74,7 +74,13 @@ export async function listDocuments(req: Request, res: Response) {
     orderBy: { createdAt: "desc" },
   });
 
-  return res.json(documents);
+  return res.json(documents.map(serializeDocument));
+}
+
+function serializeDocument<T extends { storageKey: string }>(doc: T) {
+  // storageKey is an internal object id — never expose it in list/verify responses.
+  const { storageKey: _omit, ...safe } = doc;
+  return safe;
 }
 
 export async function getSignedUrl(req: Request, res: Response) {
@@ -103,5 +109,5 @@ export async function verifyDocument(req: Request, res: Response) {
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.VERIFY_DOCUMENT, resourceType: "document", resourceId: document.id, ipAddress: req.ip });
 
-  return res.json(updated);
+  return res.json(serializeDocument(updated));
 }
