@@ -10,16 +10,11 @@ var/
 
 
 
-audit: find all places reading Host/X-Forwarded-Host to build links or redirects
+
+        
+        
 
 
 
 
 
-Untracked files:
-  (use "git add <file>..." to include in what will be committed)
-        Host_Header_Security_Report.md
-        Host_Header_Security_Report.pdf
-        backend/scripts/host_header_demo_evidence.json
-        backend/scripts/host_header_node_retest_evidence.json
-        deploy/
