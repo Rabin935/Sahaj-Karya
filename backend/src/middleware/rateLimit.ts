@@ -69,3 +69,25 @@ export const fileDownloadRateLimitByIp = rateLimit({
   windowSeconds: 60,
   keyFn: (req) => req.ip ?? "unknown",
 });
+
+/** Password-reset request — throttle email bombing / enumeration timing noise. */
+export const forgotPasswordRateLimitByIp = rateLimit({
+  keyPrefix: "forgot-password-ip",
+  max: 10,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.ip ?? "unknown",
+});
+
+export const forgotPasswordRateLimitByEmail = rateLimit({
+  keyPrefix: "forgot-password-email",
+  max: 5,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => String(req.body?.email ?? "unknown").toLowerCase(),
+});
+
+export const resetPasswordRateLimitByIp = rateLimit({
+  keyPrefix: "reset-password-ip",
+  max: 20,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.ip ?? "unknown",
+});

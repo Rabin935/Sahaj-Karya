@@ -73,6 +73,16 @@ export const env = {
   isProduction: process.env.NODE_ENV === "production",
   port: Number(process.env.PORT ?? 4000),
   clientOrigin: process.env.CLIENT_ORIGIN ?? "http://localhost:3000",
+  /**
+   * Canonical public application origin for emails, invites, and redirects.
+   * NEVER derived from Host / X-Forwarded-Host. Defaults to CLIENT_ORIGIN in dev.
+   */
+  appUrl: (process.env.APP_URL ?? process.env.CLIENT_ORIGIN ?? "http://localhost:3000").replace(/\/$/, ""),
+  /** Optional comma-separated Host allow-list for the app (defense in depth behind Nginx). */
+  allowedHosts: (process.env.ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
 
   databaseUrl: required("DATABASE_URL"),
 

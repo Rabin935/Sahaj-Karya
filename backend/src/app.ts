@@ -6,6 +6,7 @@ import morgan from "morgan";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
+import { enforceAllowedHost } from "./middleware/allowedHost";
 
 import authRoutes from "./modules/auth/auth.routes";
 import employeesRoutes from "./modules/employees/employees.routes";
@@ -26,6 +27,7 @@ export const app = express();
 app.set("trust proxy", 1);
 
 app.use(helmet());
+app.use(enforceAllowedHost);
 app.use(
   cors({
     origin: env.clientOrigin,
