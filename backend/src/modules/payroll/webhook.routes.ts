@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma";
 import { recordAudit } from "../../lib/audit";
 import { verifyWebhookSignature } from "./gateway.service";
 import { webhookSchema } from "./payroll.schemas";
+import { emitPayrollStatus } from "../../realtime/notify";
 
 const router = Router();
 
@@ -69,6 +70,12 @@ router.post(
       resourceId: transactionId,
       ipAddress: req.ip,
       metadata: { status, gatewayRefId, batchStatus },
+    });
+
+    emitPayrollStatus({
+      batchId: txn.batchId,
+      status: batchStatus,
+      period: txn.batch.period,
     });
 
     return res.status(204).send();

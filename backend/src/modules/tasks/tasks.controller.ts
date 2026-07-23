@@ -12,6 +12,7 @@ import {
   type TaskStatus,
   type SubmissionReviewStatus,
 } from "../../lib/workflow";
+import { emitTaskStatus } from "../../realtime/notify";
 
 export async function createTask(req: Request, res: Response) {
   const { title, description, assignedTo, priority, deadline } = req.body as {
@@ -43,6 +44,12 @@ export async function createTask(req: Request, res: Response) {
   });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.CREATE_TASK, resourceType: "task", resourceId: task.id, ipAddress: req.ip });
+  await emitTaskStatus({
+    taskId: task.id,
+    status: task.status,
+    sectorId: task.sectorId,
+    assignedToEmployeeId: task.assignedTo,
+  });
 
   return res.status(201).json(task);
 }
@@ -100,6 +107,12 @@ export async function submitTask(req: Request, res: Response) {
   await prisma.task.update({ where: { id: task.id }, data: { status: "submitted" } });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.SUBMIT_TASK, resourceType: "task_submission", resourceId: submission.id, ipAddress: req.ip });
+  await emitTaskStatus({
+    taskId: task.id,
+    status: "submitted",
+    sectorId: task.sectorId,
+    assignedToEmployeeId: task.assignedTo,
+  });
 
   return res.status(201).json(submission);
 }
@@ -148,6 +161,12 @@ export async function reviewSubmission(req: Request, res: Response) {
     resourceId: submission.id,
     ipAddress: req.ip,
     metadata: { reviewStatus },
+  });
+  await emitTaskStatus({
+    taskId: submission.taskId,
+    status: taskStatus,
+    sectorId: submission.task.sectorId,
+    assignedToEmployeeId: submission.task.assignedTo,
   });
 
   return res.json(updated);
