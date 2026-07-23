@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { strictObject } from "../../lib/strictSchema";
 
-export const updateOwnProfileSchema = z.object({
+export const updateOwnProfileSchema = strictObject({
   phone: z.string().min(7).max(20).optional(),
 });
 
-export const createEmployeeSchema = z.object({
+export const createEmployeeSchema = strictObject({
   fullName: z.string().min(1).max(200),
   email: z.string().email(),
   password: z.string().min(8).max(200),
@@ -18,7 +19,7 @@ export const createEmployeeSchema = z.object({
   phone: z.string().max(20).optional(),
 });
 
-export const updateEmployeeSchema = z.object({
+export const updateEmployeeSchema = strictObject({
   fullName: z.string().min(1).max(200).optional(),
   nationalId: z.string().min(1).max(64).optional(),
   bankAccountNo: z.string().min(1).max(64).optional(),
@@ -29,7 +30,7 @@ export const updateEmployeeSchema = z.object({
   phone: z.string().max(20).optional(),
 });
 
-export const listEmployeesQuerySchema = z.object({
+export const listEmployeesQuerySchema = strictObject({
   sectorId: z.string().uuid().optional(),
   status: z.enum(["active", "on_leave", "terminated"]).optional(),
   search: z.string().optional(),

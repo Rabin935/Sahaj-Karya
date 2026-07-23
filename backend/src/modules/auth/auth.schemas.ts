@@ -1,25 +1,26 @@
+import { strictObject } from "../../lib/strictSchema";
 import { z } from "zod";
 
-export const loginSchema = z.object({
+export const loginSchema = strictObject({
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-export const legacyLoginSchema = z.object({
+export const legacyLoginSchema = strictObject({
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-export const mfaVerifySchema = z.object({
+export const mfaVerifySchema = strictObject({
   otp: z.string().length(6).optional(),
   password: z.string().min(1).optional(),
 });
 
-export const forgotPasswordSchema = z.object({
+export const forgotPasswordSchema = strictObject({
   email: z.string().email(),
 });
 
-export const resetPasswordSchema = z.object({
+export const resetPasswordSchema = strictObject({
   token: z.string().min(20).max(200),
   password: z
     .string()
