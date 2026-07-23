@@ -33,7 +33,7 @@ export async function createTask(req: Request, res: Response) {
   const task = await prisma.task.create({
     data: {
       title,
-      description,
+      description: description ? sanitizePlainText(description) : undefined,
       sectorId: employee.sectorId,
       assignedBy: req.user!.id,
       assignedTo,

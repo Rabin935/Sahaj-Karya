@@ -27,7 +27,30 @@ export const app = express();
 
 app.set("trust proxy", 1);
 
-app.use(helmet());
+app.use(
+  helmet({
+    // JSON API — no first-party markup is served, so every directive can be
+    // locked to 'none'/'self' with no 'unsafe-inline' exception for scripts
+    // or styles. Blocks execution/loading of anything an XSS or CSS-injection
+    // payload might try to pull in (inline <script>, inline <style>, remote
+    // stylesheets, <object>/<embed>, framing).
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        scriptSrc: ["'none'"],
+        styleSrc: ["'none'"],
+        imgSrc: ["'none'"],
+        fontSrc: ["'none'"],
+        connectSrc: ["'none'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: [],
+      },
+    },
+  })
+);
 app.use(enforceAllowedHost);
 app.use(
   cors({

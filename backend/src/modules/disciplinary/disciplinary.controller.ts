@@ -4,6 +4,7 @@ import { HttpError } from "../../middleware/errorHandler";
 import { encryptField, decryptField } from "../../lib/crypto";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
+import { sanitizePlainText } from "../../lib/sanitize";
 
 export async function createCase(req: Request, res: Response) {
   const { employeeId, category, description } = req.body as { employeeId: string; category: string; description: string };
@@ -13,18 +14,20 @@ export async function createCase(req: Request, res: Response) {
 
   await assertNotPeerHrRecord(req, employeeId, "disciplinary records");
 
+  const sanitizedDescription = sanitizePlainText(description);
+
   const disciplinaryCase = await prisma.disciplinaryCase.create({
     data: {
       employeeId,
       filedBy: req.user!.id,
       category,
-      description: encryptField(description),
+      description: encryptField(sanitizedDescription),
     },
   });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.FILE_DISCIPLINARY_CASE, resourceType: "disciplinary_case", resourceId: disciplinaryCase.id, ipAddress: req.ip });
 
-  return res.status(201).json({ ...disciplinaryCase, description });
+  return res.status(201).json({ ...disciplinaryCase, description: sanitizedDescription });
 }
 
 export async function getCasesForEmployee(req: Request, res: Response) {
