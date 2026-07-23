@@ -113,6 +113,7 @@ model User {
   tasksAssigned         Task[]                  @relation("AssignedByUser")
   submissionsReviewed   TaskSubmission[]        @relation("ReviewedByUser")
   payrollBatchesRun     PayrollBatch[]          @relation("RunByUser")
+  payrollBatchesApproved PayrollBatch[]         @relation("ApprovedPayrollBatch")
   auditLogs             AuditLog[]              @relation("ActorUser")
 
   @@map("users")
@@ -182,15 +183,18 @@ model PayrollRecord {
 }
 
 model PayrollBatch {
-  id        String              @id @default(uuid())
-  runBy     String              @map("run_by")
-  period    String
-  status    PayrollBatchStatus  @default(draft)
-  createdAt DateTime            @default(now()) @map("created_at")
-  approvedAt DateTime?          @map("approved_at")
-  disbursedAt DateTime?         @map("disbursed_at")
+  id         String              @id @default(uuid())
+  runBy      String              @map("run_by")
+  // Maker-checker: approver must differ from runBy
+  approvedBy String?             @map("approved_by")
+  period     String
+  status     PayrollBatchStatus  @default(draft)
+  createdAt  DateTime            @default(now()) @map("created_at")
+  approvedAt DateTime?           @map("approved_at")
+  disbursedAt DateTime?          @map("disbursed_at")
 
-  runByUser User                @relation("RunByUser", fields: [runBy], references: [id])
+  runByUser User                 @relation("RunByUser", fields: [runBy], references: [id])
+  approvedByUser User?           @relation("ApprovedPayrollBatch", fields: [approvedBy], references: [id])
   transactions PayrollTransaction[]
 
   @@unique([period])

@@ -7,9 +7,11 @@ export const updateSalarySchema = z.object({
   effectiveFrom: z.coerce.date().optional(),
 });
 
-export const createBatchSchema = z.object({
-  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "period must be in YYYY-MM format"),
-});
+export const createBatchSchema = z
+  .object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "period must be in YYYY-MM format"),
+  })
+  .strict(); // reject client-supplied amounts / status / line items
 
 export const webhookSchema = z.object({
   transactionId: z.string().uuid(),
