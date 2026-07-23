@@ -1,0 +1,81 @@
+{
+  "source_check": {
+    "app_ts_mounts_enforceCsrfOrigin": true,
+    "refresh_cookie_is_sameSite_strict": true
+  },
+  "legit_origin": {
+    "payroll_disburse": {
+      "status": 401,
+      "body": {
+        "error": "Authentication required"
+      }
+    },
+    "leave_decision": {
+      "status": 401,
+      "body": {
+        "error": "Authentication required"
+      }
+    },
+    "admin_role_change": {
+      "status": 401,
+      "body": {
+        "error": "Authentication required"
+      }
+    }
+  },
+  "no_origin": {
+    "payroll_disburse": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    },
+    "leave_decision": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    },
+    "admin_role_change": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    }
+  },
+  "evil_origin": {
+    "payroll_disburse": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    },
+    "leave_decision": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    },
+    "admin_role_change": {
+      "status": 403,
+      "body": {
+        "error": "Cross-origin request blocked"
+      }
+    }
+  },
+  "get_with_evil_origin_not_blocked": true,
+  "webhook_not_blocked_by_csrf": true,
+  "webhook_result": {
+    "status": 400,
+    "body": {
+      "error": "Validation failed",
+      "details": {
+        "formErrors": [
+          "Invalid input: expected object, received undefined"
+        ],
+        "fieldErrors": {}
+      }
+    }
+  },
+  "pass": true
+}
