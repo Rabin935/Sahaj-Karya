@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-07-23T12:03:05.565Z",
+  "phases": {
+    "A_vulnerable": {
+      "connected_without_jwt": true,
+      "evil_origin_accepted": true,
+      "joined_rooms": [
+        "role:hr_payroll",
+        "user:victim-hr-user"
+      ],
+      "joined_hr_payroll_room": true,
+      "joined_foreign_user_room": true,
+      "received_payroll_event": true,
+      "payroll_payload": {
+        "batchId": "batch-secret-001",
+        "status": "disbursing",
+        "period": "2026-07",
+        "netTotal": 1250000,
+        "at": "2026-07-23T12:03:04.191Z"
+      }
+    },
+    "B_hardened": {
+      "unauthenticated_rejected": true,
+      "unauth_error": "Authentication required",
+      "evil_origin_rejected": true,
+      "evil_origin_error": "websocket error",
+      "employee_rooms": [
+        "user:emp-user-1",
+        "sector:sector-dev"
+      ],
+      "employee_rooms_match": true,
+      "employee_join_hr_forbidden": true,
+      "employee_received_payroll": false,
+      "hr_rooms": [
+        "user:hr-user-1",
+        "role:hr_payroll"
+      ],
+      "hr_has_payroll_room": true,
+      "hr_rooms_match": true,
+      "hr_received_payroll": true,
+      "design_manager_received_dev_task": false,
+      "dev_manager_received_dev_task": true,
+      "personal_room_naming": "user:emp-user-1"
+    }
+  },
+  "pass": true
+}
