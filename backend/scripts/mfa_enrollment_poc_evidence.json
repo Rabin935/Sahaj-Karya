@@ -1,0 +1,202 @@
+{
+  "generated_at": "2026-07-25T05:39:37.353817+00:00",
+  "phases": {
+    "A_vulnerable": {
+      "user": {
+        "email": "employee@sahaj.test",
+        "mfaEnabled": false,
+        "mfaSecret": null
+      },
+      "otp_without_mfa": {
+        "success": false,
+        "mode": "password_fallback_missing",
+        "request": {
+          "otp": "123456",
+          "password": null
+        },
+        "response": {
+          "status": 401,
+          "error": "Verification failed"
+        }
+      },
+      "password_step_up": {
+        "success": true,
+        "mode": "password_fallback",
+        "request": {
+          "POST /api/auth/mfa/verify": {
+            "otp": null,
+            "password": "Password123!"
+          }
+        },
+        "response": {
+          "status": 200,
+          "stepUpToken": "eyJlab.stepup",
+          "expiresInSeconds": 300
+        },
+        "note": "mfaEnabled=false \u2192 OTP path unreachable; password accepted for step-up"
+      },
+      "gap_demonstrated": true,
+      "audit_note": {
+        "historical_gap": "No POST /mfa/setup/init|confirm existed; mfaSecret only writable via DB",
+        "enrollment_standard": "generate secret \u2192 show QR + manual key \u2192 confirm with live OTP \u2192 only then mfaEnabled=true (never enable on generation alone)"
+      }
+    },
+    "B_hardened": {
+      "steps": [
+        {
+          "step": "POST /api/auth/mfa/setup/init",
+          "mfaEnabled": false,
+          "mfaPendingSecret_set": true,
+          "mfaSecret_set": false,
+          "response": {
+            "status": 200,
+            "qrCodeDataUrl": "data:image/png;base64,\u2026",
+            "manualEntryKey": "JBSWY3DPEHPK3PXP"
+          }
+        },
+        {
+          "step": "mfa/verify before confirm (password)",
+          "success": true,
+          "mode": "password_fallback",
+          "request": {
+            "POST /api/auth/mfa/verify": {
+              "otp": null,
+              "password": "Password123!"
+            }
+          },
+          "response": {
+            "status": 200,
+            "stepUpToken": "eyJlab.stepup",
+            "expiresInSeconds": 300
+          },
+          "note": "mfaEnabled=false \u2192 OTP path unreachable; password accepted for step-up"
+        },
+        {
+          "step": "POST /api/auth/mfa/setup/confirm",
+          "request": {
+            "otp": "148478"
+          },
+          "response": {
+            "status": 200,
+            "mfaEnabled": true
+          },
+          "audit": "MFA_ENABLED"
+        },
+        {
+          "step": "mfa/verify after enable (password)",
+          "success": false,
+          "mode": "totp_required",
+          "request": {
+            "otp": null,
+            "password": "Password123!"
+          },
+          "response": {
+            "status": 401,
+            "error": "Verification failed"
+          }
+        },
+        {
+          "step": "mfa/verify after enable (otp)",
+          "success": true,
+          "mode": "totp",
+          "request": {
+            "otp": "148478",
+            "password": null
+          },
+          "response": {
+            "status": 200,
+            "stepUpToken": "eyJ\u2026",
+            "expiresInSeconds": 300
+          }
+        }
+      ],
+      "password_rejected_after_enable": true,
+      "otp_accepted_after_enable": true,
+      "routes_present": {
+        "setup_init_route": true,
+        "setup_confirm_route": true,
+        "disable_route": true,
+        "code_hits": [
+          {
+            "file": "backend\\src\\modules\\auth\\auth.controller.ts",
+            "line": 19,
+            "text": "initMfaSetup,"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.controller.ts",
+            "line": 178,
+            "text": "const result = await initMfaSetup(user.id, user.email);"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.controller.ts",
+            "line": 195,
+            "text": "action: AuditActions.MFA_ENABLED,"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.routes.ts",
+            "line": 29,
+            "text": "* AUDIT \u2014 MFA enrollment gap (fixed by /mfa/setup/*):"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.routes.ts",
+            "line": 42,
+            "text": "\"/mfa/setup/init\","
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.routes.ts",
+            "line": 48,
+            "text": "\"/mfa/setup/confirm\","
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 141,
+            "text": "* 1) init: generate secret \u2192 encrypt into mfaPendingSecret \u2192 return QR + manual key"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 145,
+            "text": "export async function initMfaSetup(userId: string, email: string) {"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 159,
+            "text": "data: { mfaPendingSecret: pendingEncrypted },"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 181,
+            "text": "if (!user.mfaPendingSecret) {"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 182,
+            "text": "throw new HttpError(400, \"No MFA setup in progress. Call /mfa/setup/init first.\", {"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 188,
+            "text": "const pending = decryptField(user.mfaPendingSecret);"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 200,
+            "text": "mfaSecret: user.mfaPendingSecret,"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 202,
+            "text": "mfaPendingSecret: null,"
+          },
+          {
+            "file": "backend\\src\\modules\\auth\\auth.service.ts",
+            "line": 224,
+            "text": "mfaPendingSecret: null,"
+          }
+        ],
+        "hit_count": 15
+      },
+      "gap_closed": true
+    }
+  },
+  "pass": true
+}

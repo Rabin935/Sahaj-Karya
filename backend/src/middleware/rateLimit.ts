@@ -56,6 +56,14 @@ export const mfaRateLimitByAccount = rateLimit({
   keyFn: (req) => req.user?.id ?? "unknown",
 });
 
+/** MFA enrollment init/confirm — throttle secret regeneration / OTP guessing per user. */
+export const mfaSetupRateLimitByAccount = rateLimit({
+  keyPrefix: "mfa-setup",
+  max: 10,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.user?.id ?? "unknown",
+});
+
 /** Refresh-token rotation endpoint — coarse per-IP throttle against abuse/DoS. */
 export const refreshRateLimitByIp = rateLimit({
   keyPrefix: "refresh-ip",

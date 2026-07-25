@@ -16,6 +16,9 @@ import {
   rotateTokenPair,
   revokeRefreshToken,
   verifyStepUpCredential,
+  initMfaSetup,
+  confirmMfaSetup,
+  disableMfa,
   REFRESH_COOKIE_NAME,
   refreshCookieOptions,
   CAPTCHA_AFTER_FAILURES,
@@ -162,6 +165,52 @@ export async function mfaVerify(req: Request, res: Response) {
   await recordAudit({ actorId: user.id, action: AuditActions.MFA_VERIFIED, resourceType: "user", resourceId: user.id, ipAddress: req.ip });
 
   return res.json({ stepUpToken, expiresInSeconds: 300 });
+}
+
+/**
+ * Start MFA enrollment: generate secret → store encrypted pending only.
+ * Does NOT set mfaEnabled (user must confirm with a live OTP first).
+ */
+export async function mfaSetupInit(req: Request, res: Response) {
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) throw new HttpError(404, "User not found");
+
+  const result = await initMfaSetup(user.id, user.email);
+  await recordAudit({
+    actorId: user.id,
+    action: "MFA_SETUP_INIT",
+    resourceType: "user",
+    resourceId: user.id,
+    ipAddress: req.ip,
+  });
+  return res.json(result);
+}
+
+/** Confirm enrollment with one live OTP, then flip mfaEnabled. */
+export async function mfaSetupConfirm(req: Request, res: Response) {
+  const { otp } = req.body as { otp: string };
+  const result = await confirmMfaSetup(req.user!.id, otp);
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.MFA_ENABLED,
+    resourceType: "user",
+    resourceId: req.user!.id,
+    ipAddress: req.ip,
+  });
+  return res.json(result);
+}
+
+/** Disable MFA — requires fresh step-up (password or OTP). */
+export async function mfaDisable(req: Request, res: Response) {
+  const result = await disableMfa(req.user!.id);
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.MFA_DISABLED,
+    resourceType: "user",
+    resourceId: req.user!.id,
+    ipAddress: req.ip,
+  });
+  return res.json(result);
 }
 
 /**

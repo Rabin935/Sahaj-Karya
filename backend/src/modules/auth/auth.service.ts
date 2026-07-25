@@ -1,9 +1,10 @@
 import argon2 from "argon2";
 import { v4 as uuidv4 } from "uuid";
-import { totp } from "otplib";
+import { authenticator } from "otplib";
+import QRCode from "qrcode";
 import { prisma } from "../../lib/prisma";
 import { kvStore } from "../../lib/kvStore";
-import { decryptField } from "../../lib/crypto";
+import { decryptField, encryptField } from "../../lib/crypto";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, AccessTokenPayload } from "../../lib/jwt";
 import { env } from "../../config/env";
 import { HttpError } from "../../middleware/errorHandler";
@@ -13,6 +14,8 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
 /** After this many recorded failures, subsequent logins require Turnstile. */
 export const CAPTCHA_AFTER_FAILURES = 3;
+
+const MFA_ISSUER = "Sahaj-Karya";
 
 type UserWithEmployee = User & { employee: Employee | null };
 
@@ -126,11 +129,103 @@ export async function verifyStepUpCredential(user: User, input: { otp?: string; 
   if (user.mfaEnabled && user.mfaSecret) {
     if (!input.otp) return false;
     const secret = decryptField(user.mfaSecret);
-    return totp.check(input.otp, secret);
+    return authenticator.check(input.otp, secret);
   }
 
   if (!input.password) return false;
   return argon2.verify(user.passwordHash, input.password);
+}
+
+/**
+ * MFA enrollment — standard flow (never enable on secret generation alone):
+ * 1) init: generate secret → encrypt into mfaPendingSecret → return QR + manual key
+ * 2) confirm: user proves one live OTP against pending secret → then copy to
+ *    mfaSecret and set mfaEnabled=true
+ */
+export async function initMfaSetup(userId: string, email: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) throw new HttpError(404, "User not found");
+  if (user.mfaEnabled) {
+    throw new HttpError(409, "MFA is already enabled", {
+      publicMessage: "MFA is already enabled",
+      code: "MFA_ALREADY_ENABLED",
+    });
+  }
+
+  const secret = authenticator.generateSecret();
+  const pendingEncrypted = encryptField(secret);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { mfaPendingSecret: pendingEncrypted },
+  });
+
+  const otpauthUrl = authenticator.keyuri(email, MFA_ISSUER, secret);
+  const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl);
+
+  return {
+    qrCodeDataUrl,
+    manualEntryKey: secret,
+    otpauthUrl,
+  };
+}
+
+export async function confirmMfaSetup(userId: string, otp: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) throw new HttpError(404, "User not found");
+  if (user.mfaEnabled) {
+    throw new HttpError(409, "MFA is already enabled", {
+      publicMessage: "MFA is already enabled",
+      code: "MFA_ALREADY_ENABLED",
+    });
+  }
+  if (!user.mfaPendingSecret) {
+    throw new HttpError(400, "No MFA setup in progress. Call /mfa/setup/init first.", {
+      publicMessage: "No MFA setup in progress",
+      code: "MFA_SETUP_NOT_STARTED",
+    });
+  }
+
+  const pending = decryptField(user.mfaPendingSecret);
+  const valid = authenticator.check(otp, pending);
+  if (!valid) {
+    throw new HttpError(401, "Invalid OTP", {
+      publicMessage: "Invalid OTP",
+      code: "MFA_OTP_INVALID",
+    });
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      mfaSecret: user.mfaPendingSecret,
+      mfaEnabled: true,
+      mfaPendingSecret: null,
+    },
+  });
+
+  return { mfaEnabled: true };
+}
+
+export async function disableMfa(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) throw new HttpError(404, "User not found");
+  if (!user.mfaEnabled) {
+    throw new HttpError(409, "MFA is not enabled", {
+      publicMessage: "MFA is not enabled",
+      code: "MFA_NOT_ENABLED",
+    });
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      mfaEnabled: false,
+      mfaSecret: null,
+      mfaPendingSecret: null,
+    },
+  });
+
+  return { mfaEnabled: false };
 }
 
 export const REFRESH_COOKIE_NAME = "refresh_token";

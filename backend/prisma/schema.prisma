@@ -96,6 +96,8 @@ model User {
   passwordHash      String    @map("password_hash")
   role              UserRole  @default(employee)
   mfaSecret         String?   @map("mfa_secret")
+  /// Encrypted TOTP secret during enrollment — not active until confirm copies it to mfaSecret.
+  mfaPendingSecret  String?   @map("mfa_pending_secret")
   mfaEnabled        Boolean   @default(false) @map("mfa_enabled")
   lastLoginAt       DateTime? @map("last_login_at")
   failedLoginCount  Int       @default(0) @map("failed_login_count")

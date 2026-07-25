@@ -19,6 +19,10 @@ export const mfaVerifySchema = strictObject({
   password: z.string().min(1).optional(),
 });
 
+export const mfaSetupConfirmSchema = strictObject({
+  otp: z.string().length(6),
+});
+
 export const forgotPasswordSchema = strictObject({
   email: z.string().email(),
 });
