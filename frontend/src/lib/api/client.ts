@@ -4,11 +4,13 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   details?: unknown;
-  constructor(status: number, message: string, details?: unknown) {
+  constructor(status: number, message: string, details?: unknown, code?: string) {
     super(message);
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -64,13 +66,13 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}, _
   }
 
   if (!res.ok) {
-    let body: { error?: string; details?: unknown } | null = null;
+    let body: { error?: string; details?: unknown; code?: string } | null = null;
     try {
       body = await res.json();
     } catch {
       // non-JSON error body
     }
-    throw new ApiError(res.status, body?.error ?? res.statusText, body?.details);
+    throw new ApiError(res.status, body?.error ?? res.statusText, body?.details ?? body, body?.code);
   }
 
   if (raw) return res as unknown as T;

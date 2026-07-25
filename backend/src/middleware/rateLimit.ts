@@ -5,6 +5,16 @@ import { kvStore } from "../lib/kvStore";
  * Generic sliding-window-ish counter rate limiter backed by the KV store
  * (Redis in production, in-memory fallback in dev). Used for the login
  * endpoint per the security spec: rate-limited per IP and per account.
+ *
+ * AUDIT (credential stuffing / CWE-307): per-IP (20/15m) and per-account
+ * (10/15m) ceilings plus the 5-attempt lockout in auth.service stop *concentrated*
+ * brute force from one IP or against one mailbox. They do **not** stop
+ * *distributed* credential stuffing: an attacker who rotates IPs and spreads
+ * guesses across many accounts keeps every individual bucket under the
+ * threshold while still testing thousands of password pairs in aggregate.
+ * CAPTCHA (Turnstile) after repeated failures adds a human/bot gate that is
+ * not defeated by IP rotation alone. Grep confirmed no captcha/turnstile
+ * existed in the repo before this control was added.
  */
 export function rateLimit(options: { keyPrefix: string; max: number; windowSeconds: number; keyFn: (req: Request) => string }) {
   const { keyPrefix, max, windowSeconds, keyFn } = options;

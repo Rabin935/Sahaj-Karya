@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -18,6 +18,50 @@ const DEMO_ACCOUNTS = [
   { email: "employee@sahaj.test", role: "Employee — Development" },
 ];
 
+/** Cloudflare Turnstile site key — always-pass test key if unset (dev only). */
+const TURNSTILE_SITE_KEY =
+  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "1x00000000000000000000AA";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        el: HTMLElement,
+        opts: {
+          sitekey: string;
+          callback: (token: string) => void;
+          "expired-callback"?: () => void;
+          "error-callback"?: () => void;
+        },
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+    onTurnstileApiLoad?: () => void;
+  }
+}
+
+function loadTurnstileScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.turnstile) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>("script[data-sahaj-turnstile]");
+    if (existing) {
+      existing.addEventListener("load", () => resolve());
+      existing.addEventListener("error", () => reject(new Error("Turnstile script failed")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.dataset.sahajTurnstile = "1";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Turnstile script failed"));
+    document.head.appendChild(script);
+  });
+}
+
 export default function LoginPage() {
   const { login, status } = useAuth();
   const router = useRouter();
@@ -26,21 +70,65 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captchaHostRef = useRef<HTMLDivElement | null>(null);
+  const widgetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (status === "authenticated") router.replace("/dashboard");
   }, [status, router]);
+
+  useEffect(() => {
+    if (!captchaRequired) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        await loadTurnstileScript();
+        if (cancelled || !captchaHostRef.current || !window.turnstile) return;
+        if (widgetIdRef.current) {
+          window.turnstile.remove(widgetIdRef.current);
+          widgetIdRef.current = null;
+        }
+        captchaHostRef.current.innerHTML = "";
+        widgetIdRef.current = window.turnstile.render(captchaHostRef.current, {
+          sitekey: TURNSTILE_SITE_KEY,
+          callback: (token) => setCaptchaToken(token),
+          "expired-callback": () => setCaptchaToken(null),
+          "error-callback": () => setCaptchaToken(null),
+        });
+      } catch {
+        setError("Unable to load CAPTCHA. Please refresh and try again.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
+  }, [captchaRequired]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, captchaToken ?? undefined);
       toast.success("Welcome back");
       router.replace("/dashboard");
     } catch (err) {
       if (err instanceof ApiError) {
+        if (err.code === "CAPTCHA_REQUIRED" || err.code === "CAPTCHA_FAILURE") {
+          setCaptchaRequired(true);
+          setCaptchaToken(null);
+          if (widgetIdRef.current && window.turnstile) {
+            window.turnstile.reset(widgetIdRef.current);
+          }
+        }
         setError(err.message);
       } else {
         setError("Something went wrong. Please try again.");
@@ -142,13 +230,23 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {captchaRequired ? (
+                <div className="grid gap-1.5">
+                  <Label>Verification</Label>
+                  <div ref={captchaHostRef} className="min-h-[65px]" />
+                  <p className="text-xs text-muted-foreground">
+                    Extra verification is required after repeated failed sign-in attempts.
+                  </p>
+                </div>
+              ) : null}
+
               {error ? (
                 <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   {error}
                 </p>
               ) : null}
 
-              <Button type="submit" disabled={submitting} className="mt-1">
+              <Button type="submit" disabled={submitting || (captchaRequired && !captchaToken)} className="mt-1">
                 {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
                 Sign in
               </Button>

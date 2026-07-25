@@ -108,4 +108,21 @@ export const env = {
     .split(",")
     .map((h) => h.trim().toLowerCase())
     .filter(Boolean),
+
+  /**
+   * Cloudflare Turnstile secret for login CAPTCHA siteverify.
+   * Required in production. In development, defaults to Cloudflare's
+   * always-pass test secret if unset (https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
+   */
+  turnstileSecretKey: (() => {
+    const value = process.env.TURNSTILE_SECRET_KEY;
+    const isProd = process.env.NODE_ENV === "production";
+    if (!value) {
+      if (isProd) {
+        throw new Error("Missing required environment variable: TURNSTILE_SECRET_KEY");
+      }
+      return "1x0000000000000000000000000000000AA";
+    }
+    return value;
+  })(),
 };

@@ -11,6 +11,8 @@ import type { User, Employee } from "@prisma/client";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
+/** After this many recorded failures, subsequent logins require Turnstile. */
+export const CAPTCHA_AFTER_FAILURES = 3;
 
 type UserWithEmployee = User & { employee: Employee | null };
 

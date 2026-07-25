@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "name": "fail_count_2_no_token",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "fail_count_3_missing_token",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "code": "CAPTCHA_REQUIRED"
+      }
+    },
+    {
+      "name": "fail_count_3_invalid_token",
+      "pass": true,
+      "detail": {
+        "success": false,
+        "errorCodes": [
+          "invalid-input-response"
+        ]
+      },
+      "code": "CAPTCHA_FAILURE"
+    },
+    {
+      "name": "fail_count_3_valid_token",
+      "pass": true,
+      "detail": {
+        "success": true
+      }
+    }
+  ],
+  "pass": true
+}

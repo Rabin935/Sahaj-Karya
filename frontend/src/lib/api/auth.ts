@@ -6,10 +6,14 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
-export function login(email: string, password: string) {
+export function login(email: string, password: string, captchaToken?: string) {
   return apiFetch<LoginResponse>("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      ...(captchaToken ? { captchaToken } : {}),
+    }),
   });
 }
 

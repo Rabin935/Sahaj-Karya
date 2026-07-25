@@ -4,6 +4,7 @@ import { recordAudit, AuditActions } from "../../lib/audit";
 import { HttpError } from "../../middleware/errorHandler";
 import { signStepUpToken } from "../../middleware/stepUp";
 import { getAppOrigin } from "../../lib/appUrl";
+import { verifyTurnstileToken } from "../../lib/turnstile";
 import { requestPasswordReset, confirmPasswordReset } from "./passwordReset.service";
 import {
   findUserByEmail,
@@ -17,14 +18,25 @@ import {
   verifyStepUpCredential,
   REFRESH_COOKIE_NAME,
   refreshCookieOptions,
+  CAPTCHA_AFTER_FAILURES,
 } from "./auth.service";
 
 function publicUser(user: { id: string; email: string; role: string; employeeId: string | null }) {
   return { id: user.id, email: user.email, role: user.role, employeeId: user.employeeId };
 }
 
+/**
+ * Login. Rate-limit + lockout alone do not stop distributed credential stuffing
+ * (many IPs × many accounts, each under per-bucket ceilings). After
+ * CAPTCHA_AFTER_FAILURES failed attempts on an account, Turnstile is required
+ * before password verification.
+ */
 export async function login(req: Request, res: Response) {
-  const { email, password } = req.body as { email: string; password: string };
+  const { email, password, captchaToken } = req.body as {
+    email: string;
+    password: string;
+    captchaToken?: string;
+  };
 
   const user = await findUserByEmail(email);
 
@@ -39,9 +51,34 @@ export async function login(req: Request, res: Response) {
     throw new HttpError(423, "Account temporarily locked due to repeated failed login attempts. Try again later.");
   }
 
+  if (user.failedLoginCount >= CAPTCHA_AFTER_FAILURES) {
+    if (!captchaToken) {
+      throw new HttpError(400, "CAPTCHA required", {
+        publicMessage: "CAPTCHA required",
+        code: "CAPTCHA_REQUIRED",
+      });
+    }
+    const captcha = await verifyTurnstileToken(captchaToken, req.ip);
+    if (!captcha.success) {
+      await recordAudit({
+        actorId: user.id,
+        action: AuditActions.CAPTCHA_FAILURE,
+        resourceType: "user",
+        resourceId: user.id,
+        ipAddress: req.ip,
+        metadata: { errorCodes: captcha.errorCodes ?? [] },
+      });
+      throw new HttpError(400, "CAPTCHA verification failed", {
+        publicMessage: "CAPTCHA verification failed",
+        code: "CAPTCHA_FAILURE",
+      });
+    }
+  }
+
   const validPassword = await verifyPassword(user, password);
   if (!validPassword) {
     const { locked } = await registerFailedAttempt(user);
+    const nextFailCount = locked ? CAPTCHA_AFTER_FAILURES : user.failedLoginCount + 1;
     await recordAudit({
       actorId: user.id,
       action: locked ? AuditActions.ACCOUNT_LOCKED : AuditActions.LOGIN_FAILURE,
@@ -49,7 +86,9 @@ export async function login(req: Request, res: Response) {
       resourceId: user.id,
       ipAddress: req.ip,
     });
-    throw new HttpError(401, "Invalid email or password");
+    throw new HttpError(401, "Invalid email or password", {
+      code: !locked && nextFailCount >= CAPTCHA_AFTER_FAILURES ? "CAPTCHA_REQUIRED" : undefined,
+    });
   }
 
   await registerSuccessfulLogin(user.id);

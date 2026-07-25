@@ -4,6 +4,9 @@ import { z } from "zod";
 export const loginSchema = strictObject({
   email: z.string().email(),
   password: z.string().min(1),
+  // Optional at the schema layer — required in the controller once
+  // failedLoginCount >= CAPTCHA_AFTER_FAILURES (DB state the schema cannot see).
+  captchaToken: z.string().min(1).optional(),
 });
 
 export const legacyLoginSchema = strictObject({
