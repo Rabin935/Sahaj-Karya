@@ -19,6 +19,7 @@ import {
   initMfaSetup,
   confirmMfaSetup,
   disableMfa,
+  passwordExpired,
   REFRESH_COOKIE_NAME,
   refreshCookieOptions,
   CAPTCHA_AFTER_FAILURES,
@@ -92,6 +93,19 @@ export async function login(req: Request, res: Response) {
     throw new HttpError(401, "Invalid email or password", {
       code: !locked && nextFailCount >= CAPTCHA_AFTER_FAILURES ? "CAPTCHA_REQUIRED" : undefined,
     });
+  }
+
+  if (passwordExpired(user)) {
+    await recordAudit({
+      actorId: user.id,
+      action: AuditActions.LOGIN_FAILURE,
+      resourceType: "user",
+      resourceId: user.id,
+      metadata: { reason: "password_expired" },
+      ipAddress: req.ip,
+    });
+    // Credentials are valid but rotation is required — do not issue tokens.
+    return res.json({ requiresPasswordReset: true });
   }
 
   await registerSuccessfulLogin(user.id);

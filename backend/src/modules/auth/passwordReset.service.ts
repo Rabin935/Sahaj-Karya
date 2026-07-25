@@ -7,6 +7,8 @@ import { sendEmail, renderPasswordResetEmail, renderInviteEmail } from "../../li
 import { HttpError } from "../../middleware/errorHandler";
 import { passwordResetTokenPayloadSchema } from "../../lib/strictSchema";
 import { safeJsonReviver } from "../../lib/sanitize";
+import { recordAudit, AuditActions } from "../../lib/audit";
+import { assertPasswordNotReused, rotatePasswordHash } from "./auth.service";
 
 const RESET_TTL_SECONDS = 15 * 60;
 const INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -53,6 +55,10 @@ export async function requestPasswordReset(email: string): Promise<{ resetLink?:
   return { resetLink, outboxPath };
 }
 
+/**
+ * Consume a reset token and set a new password.
+ * Rejects reuse of the current password or any of the last 5 history hashes (CWE-263).
+ */
 export async function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
   const tokenHash = hashToken(token);
   const raw = await kvStore.get(resetKey(tokenHash));
@@ -68,12 +74,34 @@ export async function confirmPasswordReset(token: string, newPassword: string): 
     throw new HttpError(400, "Invalid or expired reset token");
   }
 
-  const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
-  await prisma.user.update({
-    where: { id: payload.userId },
-    data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
-  });
+  const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+  if (!user || !user.isActive) {
+    await kvStore.del(resetKey(tokenHash));
+    throw new HttpError(400, "Invalid or expired reset token");
+  }
+
+  try {
+    await assertPasswordNotReused({
+      userId: user.id,
+      currentPasswordHash: user.passwordHash,
+      newPassword,
+    });
+  } catch (err) {
+    if (err instanceof HttpError && err.code === "PASSWORD_REUSE_BLOCKED") {
+      await recordAudit({
+        actorId: user.id,
+        action: AuditActions.PASSWORD_REUSE_BLOCKED,
+        resourceType: "user",
+        resourceId: user.id,
+        metadata: { via: "password_reset" },
+      });
+    }
+    throw err;
+  }
+
+  // Single-use token: delete before rotate so concurrent confirms cannot double-apply.
   await kvStore.del(resetKey(tokenHash));
+  await rotatePasswordHash(user.id, user.passwordHash, newPassword);
 }
 
 /**

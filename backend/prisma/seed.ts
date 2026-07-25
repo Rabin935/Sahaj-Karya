@@ -41,7 +41,13 @@ async function main() {
     },
   });
   const admin = await prisma.user.create({
-    data: { employeeId: adminEmployee.id, email: "admin@sahaj.test", passwordHash, role: "admin" },
+    data: {
+      employeeId: adminEmployee.id,
+      email: "admin@sahaj.test",
+      passwordHash,
+      role: "admin",
+      passwordChangedAt: new Date(),
+    },
   });
 
   // --- HR Staff (x2, to demonstrate peer-isolation) ---
@@ -57,7 +63,7 @@ async function main() {
     },
   });
   const hr = await prisma.user.create({
-    data: { employeeId: hrEmployee.id, email: "hr@sahaj.test", passwordHash, role: "hr_staff" },
+    data: { employeeId: hrEmployee.id, email: "hr@sahaj.test", passwordHash, role: "hr_staff", passwordChangedAt: new Date() },
   });
 
   const hr2Employee = await prisma.employee.create({
@@ -72,7 +78,7 @@ async function main() {
     },
   });
   await prisma.user.create({
-    data: { employeeId: hr2Employee.id, email: "hr2@sahaj.test", passwordHash, role: "hr_staff" },
+    data: { employeeId: hr2Employee.id, email: "hr2@sahaj.test", passwordHash, role: "hr_staff", passwordChangedAt: new Date() },
   });
 
   // --- Development sector: manager + employees ---
@@ -88,7 +94,7 @@ async function main() {
     },
   });
   const devManager = await prisma.user.create({
-    data: { employeeId: devManagerEmployee.id, email: "manager.dev@sahaj.test", passwordHash, role: "manager" },
+    data: { employeeId: devManagerEmployee.id, email: "manager.dev@sahaj.test", passwordHash, role: "manager", passwordChangedAt: new Date() },
   });
   await prisma.sector.update({ where: { id: development.id }, data: { headManagerId: devManagerEmployee.id } });
 
@@ -105,7 +111,7 @@ async function main() {
     },
   });
   const devEmp1User = await prisma.user.create({
-    data: { employeeId: devEmp1.id, email: "employee@sahaj.test", passwordHash, role: "employee" },
+    data: { employeeId: devEmp1.id, email: "employee@sahaj.test", passwordHash, role: "employee", passwordChangedAt: new Date() },
   });
 
   const devEmp2 = await prisma.employee.create({
@@ -121,7 +127,7 @@ async function main() {
     },
   });
   await prisma.user.create({
-    data: { employeeId: devEmp2.id, email: "employee2@sahaj.test", passwordHash, role: "employee" },
+    data: { employeeId: devEmp2.id, email: "employee2@sahaj.test", passwordHash, role: "employee", passwordChangedAt: new Date() },
   });
 
   // --- Design sector: manager + employee (used to demonstrate cross-sector isolation) ---
@@ -137,7 +143,7 @@ async function main() {
     },
   });
   await prisma.user.create({
-    data: { employeeId: designManagerEmployee.id, email: "manager.design@sahaj.test", passwordHash, role: "manager" },
+    data: { employeeId: designManagerEmployee.id, email: "manager.design@sahaj.test", passwordHash, role: "manager", passwordChangedAt: new Date() },
   });
   await prisma.sector.update({ where: { id: design.id }, data: { headManagerId: designManagerEmployee.id } });
 
@@ -154,7 +160,7 @@ async function main() {
     },
   });
   await prisma.user.create({
-    data: { employeeId: designEmp.id, email: "employee3@sahaj.test", passwordHash, role: "employee" },
+    data: { employeeId: designEmp.id, email: "employee3@sahaj.test", passwordHash, role: "employee", passwordChangedAt: new Date() },
   });
 
   // --- Payroll records ---

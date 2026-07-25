@@ -94,6 +94,8 @@ model User {
   employeeId        String?   @unique @map("employee_id")
   email             String    @unique
   passwordHash      String    @map("password_hash")
+  /// When the password was last set. Null or >90 days old → login requires reset.
+  passwordChangedAt DateTime? @map("password_changed_at")
   role              UserRole  @default(employee)
   mfaSecret         String?   @map("mfa_secret")
   /// Encrypted TOTP secret during enrollment — not active until confirm copies it to mfaSecret.
@@ -117,8 +119,24 @@ model User {
   payrollBatchesRun     PayrollBatch[]          @relation("RunByUser")
   payrollBatchesApproved PayrollBatch[]         @relation("ApprovedPayrollBatch")
   auditLogs             AuditLog[]              @relation("ActorUser")
+  passwordHistory       PasswordHistory[]
 
   @@map("users")
+}
+
+// Prior password hashes for reuse prevention (CWE-263).
+// Without this table a forced reset after a breach can be set back to the
+// compromised password because only a single passwordHash exists.
+model PasswordHistory {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
 }
 
 model Employee {

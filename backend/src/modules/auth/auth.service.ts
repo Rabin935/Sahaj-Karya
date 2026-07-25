@@ -15,6 +15,11 @@ const LOCKOUT_MINUTES = 15;
 /** After this many recorded failures, subsequent logins require Turnstile. */
 export const CAPTCHA_AFTER_FAILURES = 3;
 
+/** Password must be rotated at least every 90 days (null changed-at counts as expired). */
+export const PASSWORD_MAX_AGE_DAYS = 90;
+/** How many prior password hashes to retain and reject on reset. */
+export const PASSWORD_HISTORY_LIMIT = 5;
+
 const MFA_ISSUER = "Sahaj-Karya";
 
 type UserWithEmployee = User & { employee: Employee | null };
@@ -59,7 +64,6 @@ export async function rotateTokenPair(refreshToken: string) {
   }
 
   if (storedJti !== payload.jti) {
-    // Reuse of a rotated-out refresh token — revoke the whole session family.
     await kvStore.del(refreshFamilyKey(payload.familyId));
     throw new HttpError(401, "Session invalidated due to token reuse detection. Please log in again.");
   }
@@ -125,7 +129,72 @@ export function isLocked(user: User): boolean {
   return Boolean(user.lockedUntil && user.lockedUntil.getTime() > Date.now());
 }
 
-export async function verifyStepUpCredential(user: User, input: { otp?: string; password?: string }): Promise<boolean> {
+export function passwordExpired(user: Pick<User, "passwordChangedAt">): boolean {
+  if (!user.passwordChangedAt) return true;
+  const ageMs = Date.now() - user.passwordChangedAt.getTime();
+  return ageMs > PASSWORD_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Reject newPassword if it matches the live hash or any of the last N history hashes.
+ */
+export async function assertPasswordNotReused(opts: {
+  userId: string;
+  currentPasswordHash: string;
+  newPassword: string;
+}): Promise<void> {
+  const history = await prisma.passwordHistory.findMany({
+    where: { userId: opts.userId },
+    orderBy: { createdAt: "desc" },
+    take: PASSWORD_HISTORY_LIMIT,
+    select: { passwordHash: true },
+  });
+  const candidates = [opts.currentPasswordHash, ...history.map((h) => h.passwordHash)];
+  for (const hash of candidates) {
+    if (await argon2.verify(hash, opts.newPassword)) {
+      throw new HttpError(400, "You cannot reuse a recent password. Choose a different one.", {
+        publicMessage: "You cannot reuse a recent password. Choose a different one.",
+        code: "PASSWORD_REUSE_BLOCKED",
+      });
+    }
+  }
+}
+
+/**
+ * Rotate password: archive previous hash, set new hash + passwordChangedAt, prune history.
+ */
+export async function rotatePasswordHash(userId: string, previousHash: string, newPassword: string): Promise<void> {
+  const newHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+  await prisma.$transaction(async (tx) => {
+    await tx.passwordHistory.create({
+      data: { userId, passwordHash: previousHash },
+    });
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash: newHash,
+        passwordChangedAt: new Date(),
+        failedLoginCount: 0,
+        lockedUntil: null,
+      },
+    });
+    const keep = await tx.passwordHistory.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: PASSWORD_HISTORY_LIMIT,
+      select: { id: true },
+    });
+    const keepIds = keep.map((r) => r.id);
+    await tx.passwordHistory.deleteMany({
+      where: { userId, id: { notIn: keepIds } },
+    });
+  });
+}
+
+export async function verifyStepUpCredential(
+  user: User,
+  input: { otp?: string; password?: string },
+): Promise<boolean> {
   if (user.mfaEnabled && user.mfaSecret) {
     if (!input.otp) return false;
     const secret = decryptField(user.mfaSecret);
