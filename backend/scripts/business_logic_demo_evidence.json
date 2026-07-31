@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-07-23T08:48:05Z",
+  "branch_note": "worked on existing branch; no new git branch created",
+  "primary_bypass": "leave self-approval + illegal status transition + status smuggling on create",
+  "phases": {
+    "A_vulnerable": {
+      "status_smuggle_on_create": {
+        "id": "leave-1",
+        "employeeId": "emp-manager-1",
+        "status": "approved",
+        "accepted_client_status": true
+      },
+      "self_approve": {
+        "ok": true,
+        "leave": {
+          "id": "leave-2",
+          "employeeId": "emp-manager-1",
+          "status": "approved",
+          "approvedBy": "emp-manager-1"
+        }
+      },
+      "illegal_transition": {
+        "ok": true,
+        "leave": {
+          "id": "leave-3",
+          "employeeId": "emp-other",
+          "status": "approved",
+          "approvedBy": "emp-manager-1"
+        }
+      },
+      "task_review_flip": {
+        "ok": true,
+        "submission": {
+          "id": "sub-1",
+          "submittedBy": "emp-1",
+          "reviewStatus": "approved"
+        }
+      },
+      "payroll_client_amount": {
+        "ok": true,
+        "amount": 999999,
+        "trusted_client_amount": true
+      },
+      "bypasses_succeeded": true
+    },
+    "B_hardened": {
+      "status_smuggle_blocked": true,
+      "self_approve_blocked": true,
+      "illegal_transition_blocked": true,
+      "legitimate_decision_allowed": true,
+      "task_flip_blocked": true,
+      "payroll_client_amount_blocked": true,
+      "payroll_server_compute_ok": true,
+      "all_bypasses_blocked": true
+    }
+  },
+  "pass": true
+}

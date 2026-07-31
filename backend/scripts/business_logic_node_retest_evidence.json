@@ -1,0 +1,10 @@
+{
+  "results": {
+    "self_approve": "REJECTED: self-approval",
+    "illegal_transition": "REJECTED: cannot decide from rejected",
+    "legit_leave": "OK",
+    "task_flip": "REJECTED: cannot review from rejected",
+    "maker_checker": "REJECTED: maker-checker"
+  },
+  "pass": true
+}

@@ -6,6 +6,11 @@ import morgan from "morgan";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { sanitizeInput } from "./middleware/sanitizeInput";
+import { enforceAllowedHost } from "./middleware/allowedHost";
+import { enforceCsrfOrigin } from "./middleware/csrf";
+import { rejectAmbiguousBodyHeaders } from "./middleware/rejectAmbiguousBodyHeaders";
+import { corsOptions } from "./lib/corsOptions";
+import { safeJsonReviver } from "./lib/sanitize";
 
 import authRoutes from "./modules/auth/auth.routes";
 import employeesRoutes from "./modules/employees/employees.routes";
@@ -25,16 +30,40 @@ export const app = express();
 
 app.set("trust proxy", 1);
 
-app.use(helmet());
 app.use(
-  cors({
-    origin: env.clientOrigin,
-    credentials: true,
+  helmet({
+    // JSON API — no first-party markup is served, so every directive can be
+    // locked to 'none'/'self' with no 'unsafe-inline' exception for scripts
+    // or styles. Blocks execution/loading of anything an XSS or CSS-injection
+    // payload might try to pull in (inline <script>, inline <style>, remote
+    // stylesheets, <object>/<embed>, framing).
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        scriptSrc: ["'none'"],
+        styleSrc: ["'none'"],
+        imgSrc: ["'none'"],
+        fontSrc: ["'none'"],
+        connectSrc: ["'none'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: [],
+      },
+    },
   })
 );
+app.use(enforceAllowedHost);
+// Reject CL+TE / duplicate / obfuscated framing before any body parser runs.
+app.use(rejectAmbiguousBodyHeaders);
+app.use(cors(corsOptions));
 app.use(cookieParser());
-app.use(express.json({ limit: "2mb" }));
+// Reviver drops __proto__/constructor/prototype at parse time (PP defense).
+app.use(express.json({ limit: "2mb", reviver: safeJsonReviver }));
 app.use(sanitizeInput);
+// CSRF defense-in-depth: reject cross-site POST/PUT/PATCH/DELETE by Origin/Referer.
+app.use(enforceCsrfOrigin);
 app.use(morgan(env.isProduction ? "combined" : "dev"));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));

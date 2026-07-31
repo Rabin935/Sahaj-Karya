@@ -1,0 +1,51 @@
+{
+  "timestamp": "2026-07-23T10:02:31Z",
+  "branch_note": "worked on existing branch; no new git branch created",
+  "no_eval_yaml_node_serialize": true,
+  "phases": {
+    "A_vulnerable": {
+      "payload": {
+        "status": "closed",
+        "__proto__": {
+          "polluted": true
+        },
+        "constructor": {
+          "prototype": {
+            "admin": true
+          }
+        },
+        "filedBy": "attacker-user-id",
+        "employeeId": "victim-employee-id"
+      },
+      "cleaned_keys": [
+        "__proto__",
+        "constructor",
+        "employeeId",
+        "filedBy",
+        "status"
+      ],
+      "pp_keys_survived": true,
+      "mass_assignment_succeeded": true,
+      "written": {
+        "status": "closed",
+        "filedBy": "attacker-user-id",
+        "employeeId": "victim-employee-id"
+      }
+    },
+    "B_hardened": {
+      "cleaned_keys": [
+        "employeeId",
+        "filedBy",
+        "status"
+      ],
+      "pp_keys_removed": true,
+      "strict_rejects_mass_assign_keys": true,
+      "strict_accepts_schema_only": true,
+      "extra_fields_rejected": true,
+      "filedBy_unchanged": true,
+      "employeeId_unchanged": true,
+      "safe": true
+    }
+  },
+  "pass": true
+}

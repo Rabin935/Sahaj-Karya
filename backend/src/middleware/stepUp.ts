@@ -1,11 +1,17 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
+import { JWT_ALGORITHMS } from "../lib/jwt";
 
 const STEP_UP_TTL = "5m";
+const SIGN_OPTIONS: jwt.SignOptions = { algorithm: JWT_ALGORITHMS[0] };
+const VERIFY_OPTIONS: jwt.VerifyOptions = { algorithms: [...JWT_ALGORITHMS] };
 
 export function signStepUpToken(userId: string): string {
-  return jwt.sign({ sub: userId, purpose: "step_up" }, env.jwtAccessSecret, { expiresIn: STEP_UP_TTL });
+  return jwt.sign({ sub: userId, purpose: "step_up" }, env.jwtAccessSecret, {
+    ...SIGN_OPTIONS,
+    expiresIn: STEP_UP_TTL,
+  });
 }
 
 /**
@@ -23,7 +29,10 @@ export function requireStepUp(req: Request, res: Response, next: NextFunction) {
   }
 
   try {
-    const payload = jwt.verify(token, env.jwtAccessSecret) as { sub: string; purpose: string };
+    const payload = jwt.verify(token, env.jwtAccessSecret, VERIFY_OPTIONS) as {
+      sub: string;
+      purpose: string;
+    };
     if (payload.purpose !== "step_up" || payload.sub !== req.user.id) {
       return res.status(401).json({ error: "Invalid step-up token", code: "STEP_UP_REQUIRED" });
     }

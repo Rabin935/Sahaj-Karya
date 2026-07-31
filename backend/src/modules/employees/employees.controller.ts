@@ -4,6 +4,12 @@ import { HttpError } from "../../middleware/errorHandler";
 import { recordAudit, AuditActions } from "../../lib/audit";
 import { decryptField } from "../../lib/crypto";
 import { serializeEmployee, createEmployeeWithUser, encryptEmployeeSecrets, assertSectorExists } from "./employees.service";
+import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
+import { assertSafeUpload } from "../../lib/fileValidation";
+import { uploadAvatar } from "../../lib/cloudinary";
+
+/** Avatars are pictures, not documents — narrower than the PDF+image allow-list used for documents. */
+const ALLOWED_AVATAR_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export async function getMe(req: Request, res: Response) {
   if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
@@ -24,6 +30,36 @@ export async function updateMe(req: Request, res: Response) {
   });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.UPDATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip, metadata: { fields: ["phone"] } });
+
+  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+}
+
+export async function uploadMyAvatar(req: Request, res: Response) {
+  if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
+
+  const file = req.file;
+  if (!file) throw new HttpError(400, "No file provided (expected multipart field 'file')");
+
+  // Magic-byte sniffing + extension allow-list — client MIME/name never trusted alone.
+  const { mime } = await assertSafeUpload(file.buffer, file.originalname);
+  if (!ALLOWED_AVATAR_MIME_TYPES.has(mime)) {
+    throw new HttpError(415, "Profile pictures must be PNG, JPEG, or WEBP.");
+  }
+
+  const result = await uploadAvatar(file.buffer, req.user!.employeeId);
+
+  const employee = await prisma.employee.update({
+    where: { id: req.user!.employeeId },
+    data: { avatarUrl: result.secure_url, avatarPublicId: result.public_id },
+  });
+
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.UPDATE_AVATAR,
+    resourceType: "employee",
+    resourceId: employee.id,
+    ipAddress: req.ip,
+  });
 
   return res.json(serializeEmployee(employee, req.user!, req.user!.role));
 }
@@ -92,6 +128,15 @@ export async function getEmployee(req: Request, res: Response) {
 }
 
 export async function createEmployee(req: Request, res: Response) {
+  const { role } = req.body as { role: string };
+
+  // Only an admin may provision an hr_staff/admin account — otherwise an
+  // hr_staff caller (allowed to hit this endpoint to onboard employees/
+  // managers) could self-escalate by creating a fresh admin or hr_staff user.
+  if ((role === "admin" || role === "hr_staff") && req.user!.role !== "admin") {
+    throw new HttpError(403, "Only an admin can create hr_staff or admin accounts");
+  }
+
   const { employee, user } = await createEmployeeWithUser(req.body);
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.CREATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip });
@@ -103,21 +148,41 @@ export async function updateEmployee(req: Request, res: Response) {
   const existing = await prisma.employee.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new HttpError(404, "Employee not found");
 
-  const { nationalId, bankAccountNo, sectorId, ...rest } = req.body as Record<string, unknown>;
+  await assertNotPeerHrRecord(req, existing.id, "employee record");
 
-  if (sectorId) await assertSectorExists(sectorId as string);
+  // Explicit allowlist — never spread ...rest into Prisma (mass-assignment).
+  const { fullName, nationalId, bankAccountNo, sectorId, managerId, position, employmentStatus, phone } = req.body as {
+    fullName?: string;
+    nationalId?: string;
+    bankAccountNo?: string;
+    sectorId?: string;
+    managerId?: string | null;
+    position?: string;
+    employmentStatus?: "active" | "on_leave" | "terminated";
+    phone?: string;
+  };
+
+  if (sectorId) await assertSectorExists(sectorId);
 
   const secrets =
     nationalId || bankAccountNo
       ? encryptEmployeeSecrets({
-          nationalId: (nationalId as string) ?? decryptField(existing.nationalId),
-          bankAccountNo: (bankAccountNo as string) ?? decryptField(existing.bankAccountNo),
+          nationalId: nationalId ?? decryptField(existing.nationalId),
+          bankAccountNo: bankAccountNo ?? decryptField(existing.bankAccountNo),
         })
       : {};
 
   const employee = await prisma.employee.update({
     where: { id: req.params.id },
-    data: { ...rest, ...(sectorId ? { sectorId } : {}), ...secrets },
+    data: {
+      ...(fullName !== undefined ? { fullName } : {}),
+      ...(sectorId !== undefined ? { sectorId } : {}),
+      ...(managerId !== undefined ? { managerId } : {}),
+      ...(position !== undefined ? { position } : {}),
+      ...(employmentStatus !== undefined ? { employmentStatus } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...secrets,
+    },
   });
 
   await recordAudit({
@@ -129,7 +194,8 @@ export async function updateEmployee(req: Request, res: Response) {
     metadata: { fields: Object.keys(req.body as object) },
   });
 
-  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+  const targetUser = await prisma.user.findUnique({ where: { employeeId: employee.id }, select: { role: true } });
+  return res.json(serializeEmployee(employee, req.user!, targetUser?.role));
 }
 
 export async function deactivateEmployee(req: Request, res: Response) {

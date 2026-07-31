@@ -3,15 +3,8 @@ import { prisma } from "../../lib/prisma";
 import { HttpError } from "../../middleware/errorHandler";
 import { encryptField, decryptField } from "../../lib/crypto";
 import { recordAudit, AuditActions } from "../../lib/audit";
-
-async function assertNotPeerHrRecord(req: Request, employeeId: string) {
-  if (req.user!.role !== "hr_staff") return; // only HR staff is subject to peer-isolation; admin is exempt
-
-  const targetUser = await prisma.user.findUnique({ where: { employeeId }, select: { role: true } });
-  if (targetUser?.role === "hr_staff") {
-    throw new HttpError(403, "HR Staff cannot access another HR Staff member's disciplinary records. Admin access required.");
-  }
-}
+import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
+import { sanitizePlainText } from "../../lib/sanitize";
 
 export async function createCase(req: Request, res: Response) {
   const { employeeId, category, description } = req.body as { employeeId: string; category: string; description: string };
@@ -19,20 +12,22 @@ export async function createCase(req: Request, res: Response) {
   const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
   if (!employee) throw new HttpError(404, "Employee not found");
 
-  await assertNotPeerHrRecord(req, employeeId);
+  await assertNotPeerHrRecord(req, employeeId, "disciplinary records");
+
+  const sanitizedDescription = sanitizePlainText(description);
 
   const disciplinaryCase = await prisma.disciplinaryCase.create({
     data: {
       employeeId,
       filedBy: req.user!.id,
       category,
-      description: encryptField(description),
+      description: encryptField(sanitizedDescription),
     },
   });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.FILE_DISCIPLINARY_CASE, resourceType: "disciplinary_case", resourceId: disciplinaryCase.id, ipAddress: req.ip });
 
-  return res.status(201).json({ ...disciplinaryCase, description });
+  return res.status(201).json({ ...disciplinaryCase, description: sanitizedDescription });
 }
 
 export async function getCasesForEmployee(req: Request, res: Response) {
@@ -51,9 +46,24 @@ export async function updateCase(req: Request, res: Response) {
 
   await assertNotPeerHrRecord(req, existing.employeeId);
 
-  const updated = await prisma.disciplinaryCase.update({ where: { id: req.params.id }, data: req.body });
+  // Allowlisted fields only — never `data: req.body` (mass-assignment).
+  const { status, category } = req.body as { status?: "open" | "investigating" | "closed"; category?: string };
+  const updated = await prisma.disciplinaryCase.update({
+    where: { id: req.params.id },
+    data: {
+      ...(status !== undefined ? { status } : {}),
+      ...(category !== undefined ? { category } : {}),
+    },
+  });
 
-  await recordAudit({ actorId: req.user!.id, action: AuditActions.UPDATE_DISCIPLINARY_CASE, resourceType: "disciplinary_case", resourceId: updated.id, ipAddress: req.ip, metadata: { fields: Object.keys(req.body as object) } });
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.UPDATE_DISCIPLINARY_CASE,
+    resourceType: "disciplinary_case",
+    resourceId: updated.id,
+    ipAddress: req.ip,
+    metadata: { fields: Object.keys(req.body as object) },
+  });
 
   return res.json({ ...updated, description: decryptField(updated.description) });
 }

@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { strictObject } from "../../lib/strictSchema";
 
-export const updateRoleSchema = z.object({
+export const updateRoleSchema = strictObject({
   role: z.enum(["employee", "manager", "hr_staff", "admin"]),
 });
 
-export const auditLogQuerySchema = z.object({
+export const auditLogQuerySchema = strictObject({
   actorId: z.string().uuid().optional(),
   action: z.string().optional(),
   from: z.coerce.date().optional(),
@@ -13,7 +14,7 @@ export const auditLogQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-export const employeeSearchReportQuerySchema = z.object({
+export const employeeSearchReportQuerySchema = strictObject({
   name: z
     .string()
     .trim()

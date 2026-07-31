@@ -1,0 +1,292 @@
+{
+  "generated_at": "2026-07-25T05:29:49.287516+00:00",
+  "phases": {
+    "A_vulnerable": {
+      "attempts": 15,
+      "reached_password_check": 15,
+      "blocked_rate_limit": 0,
+      "blocked_lockout": 0,
+      "blocked_captcha": 0,
+      "max_ip_bucket": 1,
+      "max_account_bucket": 1,
+      "request_log": [
+        {
+          "n": 1,
+          "ip": "203.0.113.1",
+          "email": "victim1@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 2,
+          "ip": "203.0.113.2",
+          "email": "victim2@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 3,
+          "ip": "203.0.113.3",
+          "email": "victim3@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 4,
+          "ip": "203.0.113.4",
+          "email": "victim4@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 5,
+          "ip": "203.0.113.5",
+          "email": "victim5@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 6,
+          "ip": "203.0.113.6",
+          "email": "victim6@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 7,
+          "ip": "203.0.113.7",
+          "email": "victim7@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 8,
+          "ip": "203.0.113.8",
+          "email": "victim8@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 9,
+          "ip": "203.0.113.9",
+          "email": "victim9@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 10,
+          "ip": "203.0.113.10",
+          "email": "victim10@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 11,
+          "ip": "203.0.113.11",
+          "email": "victim11@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 12,
+          "ip": "203.0.113.12",
+          "email": "victim12@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 13,
+          "ip": "203.0.113.13",
+          "email": "victim13@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 14,
+          "ip": "203.0.113.14",
+          "email": "victim14@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 15,
+          "ip": "203.0.113.15",
+          "email": "victim15@stuff.example",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        }
+      ],
+      "phase": "A_vulnerable_no_captcha",
+      "gap_demonstrated": true
+    },
+    "B_hardened": {
+      "attempts": 7,
+      "reached_password_check": 3,
+      "blocked_rate_limit": 0,
+      "blocked_lockout": 0,
+      "blocked_captcha": 4,
+      "max_ip_bucket": 1,
+      "max_account_bucket": 7,
+      "request_log": [
+        {
+          "n": 1,
+          "ip": "198.51.100.1",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 1,
+          "failedLoginCount_after": 1
+        },
+        {
+          "n": 2,
+          "ip": "198.51.100.2",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "ip_bucket": 1,
+          "account_bucket": 2,
+          "failedLoginCount_after": 2
+        },
+        {
+          "n": 3,
+          "ip": "198.51.100.3",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "PASSWORD_REJECTED_ACCEPTED_BY_RATE_LIMITS",
+          "next_requires_captcha": true,
+          "code": "CAPTCHA_REQUIRED",
+          "ip_bucket": 1,
+          "account_bucket": 3,
+          "failedLoginCount_after": 3
+        },
+        {
+          "n": 4,
+          "ip": "198.51.100.4",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "BLOCKED_CAPTCHA_REQUIRED",
+          "code": "CAPTCHA_REQUIRED",
+          "ip_bucket": 1,
+          "account_bucket": 4,
+          "failedLoginCount": 3
+        },
+        {
+          "n": 5,
+          "ip": "198.51.100.5",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": null,
+          "result": "BLOCKED_CAPTCHA_REQUIRED",
+          "code": "CAPTCHA_REQUIRED",
+          "ip_bucket": 1,
+          "account_bucket": 5,
+          "failedLoginCount": 3
+        },
+        {
+          "n": 6,
+          "ip": "198.51.100.6",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": "poc-invalid-token",
+          "result": "BLOCKED_CAPTCHA_FAILURE",
+          "code": "CAPTCHA_FAILURE",
+          "ip_bucket": 1,
+          "account_bucket": 6,
+          "failedLoginCount": 3
+        },
+        {
+          "n": 7,
+          "ip": "198.51.100.7",
+          "email": "target@sahaj.test",
+          "password": "Password123!",
+          "captchaToken": "poc-invalid-token",
+          "result": "BLOCKED_CAPTCHA_FAILURE",
+          "code": "CAPTCHA_FAILURE",
+          "ip_bucket": 1,
+          "account_bucket": 7,
+          "failedLoginCount": 3
+        }
+      ],
+      "phase": "B_hardened_captcha",
+      "captcha_blocks": 4,
+      "gap_closed": true
+    }
+  },
+  "cvss": {
+    "cwe": "CWE-307",
+    "cwe_name": "Improper Restriction of Excessive Authentication Attempts",
+    "before_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+    "before_score": 8.2,
+    "before_severity": "High",
+    "after_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N",
+    "after_score": 4.8,
+    "after_severity": "Medium",
+    "rationale": "Distributed stuffing bypassed per-IP/per-account rate limits and per-account lockout by staying under each bucket. CAPTCHA after 3 failures raises attack complexity (automated solvers / farms), reducing practical exploitability; residual risk remains if CAPTCHA is solved at scale."
+  },
+  "pass": true
+}

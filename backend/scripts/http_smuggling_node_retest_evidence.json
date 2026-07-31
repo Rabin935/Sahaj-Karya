@@ -1,0 +1,17 @@
+{
+  "unit_duplicate_cl_rejected": true,
+  "unit_cl_te_conflict_rejected": true,
+  "unit_obfuscated_te_rejected": true,
+  "live_clean_status": 200,
+  "live_clean_ok": true,
+  "live_cl_te_status": 400,
+  "live_cl_te_rejected": true,
+  "live_cl_te_raw_head": [
+    "HTTP/1.1 400 Bad Request",
+    "Connection: close",
+    ""
+  ],
+  "live_obfuscated_te_status": 400,
+  "live_obfuscated_te_rejected": true,
+  "pass": true
+}

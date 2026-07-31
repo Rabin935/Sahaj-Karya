@@ -24,6 +24,12 @@ export function updateMyProfile(input: { phone?: string }) {
   return apiFetch<Employee>("/api/employees/me", { method: "PATCH", body: JSON.stringify(input) });
 }
 
+export function uploadMyAvatar(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiFetch<Employee>("/api/employees/me/avatar", { method: "POST", body });
+}
+
 export function getEmployee(id: string) {
   return apiFetch<Employee>(`/api/employees/${id}`);
 }

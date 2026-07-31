@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-07-23T16:18:59.110906+00:00",
+  "phases": {
+    "A_vulnerable": {
+      "payload": "CL.TE (Content-Length + Transfer-Encoding: chunked)",
+      "content_length": 80,
+      "backend_request_count": 2,
+      "backend_requests": [
+        {
+          "request_line": "POST /api/health-probe HTTP/1.1",
+          "framing": "te_chunked",
+          "body": "",
+          "smuggled_marker": false
+        },
+        {
+          "request_line": "GET /admin/secret HTTP/1.1",
+          "framing": "content_length",
+          "body": "",
+          "smuggled_marker": true
+        }
+      ],
+      "desync_achieved": true,
+      "smuggled_request_line": "GET /admin/secret HTTP/1.1",
+      "proxy_leftover_after_cl": "",
+      "note": "Vulnerable dual-parser keep-alive lab (Burp Smuggler\u2013style CL.TE)"
+    },
+    "B_hardened": {
+      "cl_te_payload_rejected": true,
+      "cl_te_reason": "CL_TE_CONFLICT",
+      "obfuscated_te_rejected": true,
+      "obfuscated_te_reason": "obfuscated Transfer-Encoding",
+      "http10_rejected": true,
+      "clean_cl_allowed": true,
+      "desync_possible_after_reject": false
+    }
+  },
+  "nginx_config_audit": {
+    "hardened_has_cl_te_reject": true,
+    "hardened_has_te_obfuscation_reject": true,
+    "hardened_rejects_http10": true,
+    "hardened_proxy_http_1_1": true,
+    "hardened_request_buffering": true,
+    "hardened_api_connection_empty": true,
+    "vulnerable_demo_lacks_cl_te_reject": true,
+    "vulnerable_demo_lacks_te_obfuscation": true
+  },
+  "pass": true
+}

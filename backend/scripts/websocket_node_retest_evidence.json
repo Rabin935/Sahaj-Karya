@@ -1,0 +1,16 @@
+{
+  "employee_rooms": [
+    "user:u1",
+    "sector:s-dev"
+  ],
+  "hr_rooms": [
+    "user:u2",
+    "role:hr_payroll"
+  ],
+  "employee_cannot_join_hr": true,
+  "employee_cannot_join_foreign_user": true,
+  "design_cannot_join_dev_sector": true,
+  "hr_can_join_payroll": true,
+  "vulnerable_broadcast_would_leak": "If payroll:status were emitted to a public room or client-chosen join, any employee could receive it",
+  "pass": true
+}

@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-07-23T14:08:50.459Z",
+  "real_app_baseline": {
+    "legit_origin_result": {
+      "status": "read",
+      "httpStatus": 200,
+      "body": "{\"message\":\"SENSITIVE: employee bank details, salaries, national IDs would live here\",\"employeeCount\":42,\"demoMarker\":\"cors-poc-sensitive-data\"}"
+    },
+    "legit_origin_can_read_data": true,
+    "untrusted_origin_result": {
+      "status": "blocked",
+      "error": "TypeError: Failed to fetch"
+    },
+    "untrusted_origin_can_read_data": false
+  },
+  "regression_lab": {
+    "A_vulnerable": {
+      "used_allow_list": false,
+      "legit_origin_result": {
+        "status": "read",
+        "httpStatus": 200,
+        "body": "{\"message\":\"SENSITIVE: employee bank details, salaries, national IDs would live here\",\"employeeCount\":42,\"demoMarker\":\"cors-poc-sensitive-data\"}"
+      },
+      "legit_origin_can_read_data": true,
+      "untrusted_origin_result": {
+        "status": "read",
+        "httpStatus": 200,
+        "body": "{\"message\":\"SENSITIVE: employee bank details, salaries, national IDs would live here\",\"employeeCount\":42,\"demoMarker\":\"cors-poc-sensitive-data\"}"
+      },
+      "untrusted_origin_can_read_data": true
+    },
+    "B_hardened": {
+      "used_allow_list": true,
+      "legit_origin_result": {
+        "status": "read",
+        "httpStatus": 200,
+        "body": "{\"message\":\"SENSITIVE: employee bank details, salaries, national IDs would live here\",\"employeeCount\":42,\"demoMarker\":\"cors-poc-sensitive-data\"}"
+      },
+      "legit_origin_can_read_data": true,
+      "untrusted_origin_result": {
+        "status": "blocked",
+        "error": "TypeError: Failed to fetch"
+      },
+      "untrusted_origin_can_read_data": false
+    }
+  },
+  "pass": true
+}

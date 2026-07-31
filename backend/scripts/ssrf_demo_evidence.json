@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-07-23T14:39:12.897Z",
+  "static_audit": {
+    "outbound_http_call_sites_outside_safeOutboundFetch": [],
+    "finding": "No outbound-HTTP-request code exists anywhere else in the codebase."
+  },
+  "A_unguarded_fetch_to_internal_ip": {
+    "target": "http://127.0.0.1:4501/secret",
+    "status": 200,
+    "body": "{\"marker\":\"INTERNAL-ONLY-SECRET-9f3ac2\",\"note\":\"This is an internal-only service; the internet should never reach it.\"}",
+    "internal_secret_leaked": true
+  },
+  "B_safeOutboundFetch": {
+    "raw_private_ip": {
+      "label": "raw private IP (not allow-listed)",
+      "url": "https://127.0.0.1:4501/secret",
+      "allowList": [
+        "example.com"
+      ],
+      "rejected": true,
+      "error": "Host \"127.0.0.1\" is not on the outbound allow-list"
+    },
+    "hostname_resolving_to_private_ip_even_when_allow_listed": {
+      "label": "localhost (resolves to 127.0.0.1), allow-listed anyway",
+      "url": "https://localhost:4501/secret",
+      "allowList": [
+        "localhost"
+      ],
+      "rejected": true,
+      "error": "Host \"localhost\" resolves to a private/reserved address (::1) — refusing to connect"
+    },
+    "non_allow_listed_public_domain": {
+      "label": "example.org (public, but not allow-listed)",
+      "url": "https://example.org/",
+      "allowList": [
+        "example.com"
+      ],
+      "rejected": true,
+      "error": "Host \"example.org\" is not on the outbound allow-list"
+    },
+    "disallowed_protocol": {
+      "label": "http:// (not https://) to an allow-listed host",
+      "url": "http://example.com/",
+      "allowList": [
+        "example.com"
+      ],
+      "rejected": true,
+      "error": "Protocol \"http:\" is not allowed — only https: is permitted"
+    },
+    "legit_allow_listed_domain": {
+      "url": "https://example.com/",
+      "allowList": [
+        "example.com"
+      ],
+      "succeeded": true,
+      "status": 200
+    }
+  },
+  "pass": true
+}

@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-07-23T13:24:41.952Z",
+  "real_app_baseline": {
+    "refresh_cookie_attributes_issued": {
+      "sameSite": "Strict",
+      "httpOnly": true,
+      "secure": false,
+      "path": "/api/auth"
+    },
+    "payroll_disburse": {
+      "method": "POST",
+      "path": "/api/payroll/batches/demo-batch-id/disburse",
+      "hasAuthHeader": false,
+      "hasCookieHeader": false,
+      "origin": "http://127.0.0.1:6061",
+      "status": 403
+    },
+    "payroll_disburse_reached_server_but_blocked": true,
+    "leave_decision_never_reached_server": true,
+    "admin_role_change_never_reached_server": true,
+    "refresh_attempt": {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "hasAuthHeader": false,
+      "hasCookieHeader": false,
+      "origin": "http://127.0.0.1:6061",
+      "status": 403
+    },
+    "refresh_cookie_was_attached_to_forged_request": false,
+    "refresh_blocked": true
+  },
+  "regression_lab": {
+    "A_vulnerable": {
+      "csrf_middleware_active": false,
+      "refresh_cookie_attributes_issued": {
+        "sameSite": "None",
+        "httpOnly": true,
+        "secure": true
+      },
+      "refresh_attempt": {
+        "method": "POST",
+        "path": "/api/auth/refresh",
+        "hasAuthHeader": false,
+        "hasCookieHeader": true,
+        "origin": "http://127.0.0.1:6061",
+        "status": 500
+      },
+      "cookie_was_sent_cross_site": true,
+      "blocked_by_csrf_middleware": false,
+      "reached_business_logic_past_cookie_check": true
+    },
+    "B_hardened": {
+      "csrf_middleware_active": true,
+      "refresh_cookie_attributes_issued": {
+        "sameSite": "None",
+        "httpOnly": true,
+        "secure": true
+      },
+      "refresh_attempt": {
+        "method": "POST",
+        "path": "/api/auth/refresh",
+        "hasAuthHeader": false,
+        "hasCookieHeader": true,
+        "origin": "http://127.0.0.1:6061",
+        "status": 403
+      },
+      "cookie_was_sent_cross_site": true,
+      "blocked_by_csrf_middleware": true,
+      "reached_business_logic_past_cookie_check": false
+    }
+  },
+  "pass": true
+}

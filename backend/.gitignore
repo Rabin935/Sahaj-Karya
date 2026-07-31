@@ -5,3 +5,16 @@ dist/
 uploads/*
 !uploads/.gitkeep
 *.log
+scripts/_upload_demo_workdir/
+var/
+
+
+
+
+
+
+
+      
+
+        
+ 

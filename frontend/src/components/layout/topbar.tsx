@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Menu, LogOut, UserCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "./theme-toggle";
@@ -58,6 +58,7 @@ export function Topbar() {
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" className="gap-2 px-1.5" />}>
               <Avatar className="size-7">
+                {profile?.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt={displayName} /> : null}
                 <AvatarFallback className="text-xs">{initials(displayName)}</AvatarFallback>
               </Avatar>
               <span className="hidden max-w-32 truncate text-sm sm:inline">{displayName}</span>

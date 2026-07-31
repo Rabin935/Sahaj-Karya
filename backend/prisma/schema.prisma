@@ -94,8 +94,12 @@ model User {
   employeeId        String?   @unique @map("employee_id")
   email             String    @unique
   passwordHash      String    @map("password_hash")
+  /// When the password was last set. Null or >90 days old → login requires reset.
+  passwordChangedAt DateTime? @map("password_changed_at")
   role              UserRole  @default(employee)
   mfaSecret         String?   @map("mfa_secret")
+  /// Encrypted TOTP secret during enrollment — not active until confirm copies it to mfaSecret.
+  mfaPendingSecret  String?   @map("mfa_pending_secret")
   mfaEnabled        Boolean   @default(false) @map("mfa_enabled")
   lastLoginAt       DateTime? @map("last_login_at")
   failedLoginCount  Int       @default(0) @map("failed_login_count")
@@ -113,9 +117,27 @@ model User {
   tasksAssigned         Task[]                  @relation("AssignedByUser")
   submissionsReviewed   TaskSubmission[]        @relation("ReviewedByUser")
   payrollBatchesRun     PayrollBatch[]          @relation("RunByUser")
+  payrollBatchesApproved PayrollBatch[]         @relation("ApprovedPayrollBatch")
+  payrollTxnsProcessed  PayrollTransaction[]    @relation("ProcessedByPayrollTxn")
   auditLogs             AuditLog[]              @relation("ActorUser")
+  passwordHistory       PasswordHistory[]
 
   @@map("users")
+}
+
+// Prior password hashes for reuse prevention (CWE-263).
+// Without this table a forced reset after a breach can be set back to the
+// compromised password because only a single passwordHash exists.
+model PasswordHistory {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
 }
 
 model Employee {
@@ -129,6 +151,9 @@ model Employee {
   bankAccountNo     String            @map("bank_account_no") // [ENC] AES-256-GCM
   employmentStatus  EmploymentStatus  @default(active) @map("employment_status")
   phone             String?
+  avatarUrl         String?           @map("avatar_url")
+  /// Cloudinary public_id — needed to overwrite/delete the asset on re-upload.
+  avatarPublicId    String?           @map("avatar_public_id")
   createdAt         DateTime          @default(now()) @map("created_at")
   updatedAt         DateTime          @updatedAt @map("updated_at")
 
@@ -182,15 +207,18 @@ model PayrollRecord {
 }
 
 model PayrollBatch {
-  id        String              @id @default(uuid())
-  runBy     String              @map("run_by")
-  period    String
-  status    PayrollBatchStatus  @default(draft)
-  createdAt DateTime            @default(now()) @map("created_at")
-  approvedAt DateTime?          @map("approved_at")
-  disbursedAt DateTime?         @map("disbursed_at")
+  id         String              @id @default(uuid())
+  runBy      String              @map("run_by")
+  // Maker-checker: approver must differ from runBy
+  approvedBy String?             @map("approved_by")
+  period     String
+  status     PayrollBatchStatus  @default(draft)
+  createdAt  DateTime            @default(now()) @map("created_at")
+  approvedAt DateTime?           @map("approved_at")
+  disbursedAt DateTime?          @map("disbursed_at")
 
-  runByUser User                @relation("RunByUser", fields: [runBy], references: [id])
+  runByUser User                 @relation("RunByUser", fields: [runBy], references: [id])
+  approvedByUser User?           @relation("ApprovedPayrollBatch", fields: [approvedBy], references: [id])
   transactions PayrollTransaction[]
 
   @@unique([period])
@@ -206,11 +234,13 @@ model PayrollTransaction {
   idempotencyKey  String             @unique @map("idempotency_key")
   status          TransactionStatus  @default(pending)
   failureReason   String?            @map("failure_reason")
+  processedBy     String?            @map("processed_by")
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")
 
   batch           PayrollBatch       @relation(fields: [batchId], references: [id])
   employee        Employee           @relation(fields: [employeeId], references: [id])
+  processedByUser User?              @relation("ProcessedByPayrollTxn", fields: [processedBy], references: [id])
 
   @@index([batchId])
   @@index([employeeId])
@@ -257,7 +287,7 @@ model DisciplinaryCase {
   employeeId  String              @map("employee_id")
   filedBy     String              @map("filed_by")
   category    String
-  description String              // [ENC] AES-256-GCM
+  description String              // [ENC] AES-256-GCM, sanitized on input
   status      DisciplinaryStatus  @default(open)
   createdAt   DateTime            @default(now()) @map("created_at")
   updatedAt   DateTime            @updatedAt @map("updated_at")
@@ -291,7 +321,7 @@ model Document {
 model Task {
   id          String     @id @default(uuid())
   title       String
-  description String?
+  description String?    // sanitized on input
   sectorId    String     @map("sector_id")
   assignedBy  String     @map("assigned_by")
   assignedTo  String     @map("assigned_to")

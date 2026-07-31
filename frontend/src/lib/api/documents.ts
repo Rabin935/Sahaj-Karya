@@ -3,7 +3,6 @@ import type { AppDocument, DocType } from "./types";
 
 export interface UploadDocumentResult {
   id: string;
-  storageKey: string;
   docType: DocType;
   isVerified: boolean;
 }

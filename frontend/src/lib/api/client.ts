@@ -1,14 +1,32 @@
 import { tokenStore } from "./token-store";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_PORT = process.env.NEXT_PUBLIC_API_PORT ?? "4000";
+
+/**
+ * Resolves the backend origin from the browser's own address (same hostname,
+ * API port) rather than a value baked in at build time, so the same build
+ * works whether the frontend is opened at localhost or a LAN/VM IP. Set
+ * NEXT_PUBLIC_API_URL to override with a fixed origin (e.g. a real prod domain).
+ */
+function resolveApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:${API_PORT}`;
+  }
+  return `http://localhost:${API_PORT}`;
+}
+
+const API_BASE = resolveApiBase();
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   details?: unknown;
-  constructor(status: number, message: string, details?: unknown) {
+  constructor(status: number, message: string, details?: unknown, code?: string) {
     super(message);
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -64,13 +82,13 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}, _
   }
 
   if (!res.ok) {
-    let body: { error?: string; details?: unknown } | null = null;
+    let body: { error?: string; details?: unknown; code?: string } | null = null;
     try {
       body = await res.json();
     } catch {
       // non-JSON error body
     }
-    throw new ApiError(res.status, body?.error ?? res.statusText, body?.details);
+    throw new ApiError(res.status, body?.error ?? res.statusText, body?.details ?? body, body?.code);
   }
 
   if (raw) return res as unknown as T;

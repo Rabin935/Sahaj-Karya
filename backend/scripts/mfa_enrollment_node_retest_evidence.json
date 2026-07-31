@@ -1,0 +1,11 @@
+{
+  "before_password_fallback": {
+    "ok": true,
+    "mode": "password_fallback"
+  },
+  "init_did_not_enable": true,
+  "after_init_password_still_works": true,
+  "after_confirm_password_rejected": true,
+  "after_confirm_otp_accepted": true,
+  "pass": true
+}

@@ -5,6 +5,10 @@ export function useTeamAttendance(options: { enabled?: boolean } = {}) {
   return useQuery({ queryKey: ["attendance", "team"], queryFn: api.getTeamAttendance, enabled: options.enabled ?? true });
 }
 
+export function useMyAttendance() {
+  return useQuery({ queryKey: ["attendance", "me"], queryFn: api.getMyAttendance });
+}
+
 export function useCheckIn() {
   const qc = useQueryClient();
   return useMutation({
