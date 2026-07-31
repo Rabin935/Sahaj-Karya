@@ -6,8 +6,10 @@ import { signStepUpToken } from "../../middleware/stepUp";
 import { getAppOrigin } from "../../lib/appUrl";
 import { verifyTurnstileToken } from "../../lib/turnstile";
 import { requestPasswordReset, confirmPasswordReset } from "./passwordReset.service";
+import { createHumanCheckChallenge, verifyHumanCheckChallenge } from "../../lib/humanCheck";
 import {
   findUserByEmail,
+  findUserById,
   verifyPassword,
   isLocked,
   registerFailedAttempt,
@@ -108,6 +110,39 @@ export async function login(req: Request, res: Response) {
     return res.json({ requiresPasswordReset: true });
   }
 
+  // Credentials are valid — hold off on issuing tokens until the visible
+  // "select the matching icon" human check is solved (see humanCheckVerify).
+  const challenge = await createHumanCheckChallenge(user.id);
+  return res.json({
+    requiresHumanCheck: true,
+    challengeId: challenge.challengeId,
+    targetIcon: challenge.targetIcon,
+    options: challenge.options,
+  });
+}
+
+/**
+ * Second step of login: the client submits which icon it clicked. The
+ * challenge is single-use and already bound to a userId server-side (set
+ * when the challenge was issued in login()), so this endpoint never trusts
+ * a client-supplied user identifier — only the opaque challengeId.
+ */
+export async function humanCheckVerify(req: Request, res: Response) {
+  const { challengeId, selectedIcon } = req.body as { challengeId: string; selectedIcon: string };
+
+  const { valid, userId } = await verifyHumanCheckChallenge(challengeId, selectedIcon);
+  if (!valid || !userId) {
+    if (userId) {
+      await recordAudit({ actorId: userId, action: AuditActions.HUMAN_CHECK_FAILED, resourceType: "user", resourceId: userId, ipAddress: req.ip });
+    }
+    throw new HttpError(401, "That wasn't quite right. Please try again.", { code: "HUMAN_CHECK_FAILED" });
+  }
+
+  const user = await findUserById(userId);
+  if (!user || !user.isActive) {
+    throw new HttpError(401, "Account is not available");
+  }
+
   await registerSuccessfulLogin(user.id);
   const { accessToken, refreshToken } = await issueTokenPair(user);
 
@@ -146,21 +181,44 @@ export async function logout(req: Request, res: Response) {
 }
 
 /**
- * Isolated demonstration endpoint (NoSQL/operator-injection PoC) — mirrors a
- * legacy-style login lookup that hands `req.body` straight to a Prisma
- * `where` clause with no schema in front of it. Not wired to session/JWT
- * issuance. See NOSQLI_DEMO.md.
+ * Phase 1 of the two-step verification used by the payroll "Pay" flow:
+ * verify the credential (password, or OTP if MFA is enabled) but withhold
+ * the stepUpToken — issuing it is gated on the human-check captcha in
+ * stepUpCaptchaConfirm below. Reuses the same single-use challenge primitive
+ * as login's human-check, just bound to the already-authenticated caller
+ * instead of a pending login.
  */
-export async function legacyLogin(req: Request, res: Response) {
-  const { email, password } = req.body as { email: string; password: string };
+export async function stepUpPasswordInit(req: Request, res: Response) {
+  const { otp, password } = req.body as { otp?: string; password?: string };
 
-  const user = await prisma.user.findFirst({
-    where: { email, passwordHash: password },
-  });
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) throw new HttpError(404, "User not found");
 
-  if (!user) throw new HttpError(401, "Invalid email or password");
+  const valid = await verifyStepUpCredential(user, { otp, password });
+  if (!valid) {
+    await recordAudit({ actorId: user.id, action: "STEP_UP_FAILURE", resourceType: "user", resourceId: user.id, ipAddress: req.ip });
+    throw new HttpError(401, "Verification failed");
+  }
 
-  return res.json({ authenticated: true, id: user.id, email: user.email, role: user.role });
+  const challenge = await createHumanCheckChallenge(user.id);
+  return res.json(challenge);
+}
+
+/** Phase 2: burn the captcha challenge and, only on success, mint the stepUpToken. */
+export async function stepUpCaptchaConfirm(req: Request, res: Response) {
+  const { challengeId, selectedIcon } = req.body as { challengeId: string; selectedIcon: string };
+
+  const { valid, userId } = await verifyHumanCheckChallenge(challengeId, selectedIcon);
+  // The challenge is bound to whoever passed the credential check in phase 1 —
+  // never trust a challengeId that happens to belong to a different caller.
+  if (!valid || userId !== req.user!.id) {
+    await recordAudit({ actorId: req.user!.id, action: AuditActions.HUMAN_CHECK_FAILED, resourceType: "user", resourceId: req.user!.id, ipAddress: req.ip });
+    throw new HttpError(401, "That wasn't quite right. Please try again.", { code: "HUMAN_CHECK_FAILED" });
+  }
+
+  const stepUpToken = signStepUpToken(req.user!.id);
+  await recordAudit({ actorId: req.user!.id, action: AuditActions.MFA_VERIFIED, resourceType: "user", resourceId: req.user!.id, ipAddress: req.ip });
+  return res.json({ stepUpToken, expiresInSeconds: 300 });
 }
 
 export async function mfaVerify(req: Request, res: Response) {

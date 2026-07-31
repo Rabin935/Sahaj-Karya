@@ -3,6 +3,7 @@ import { asyncHandler } from "../../middleware/errorHandler";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole, requireOwnershipOrRole } from "../../middleware/rbac";
 import { validate } from "../../middleware/validate";
+import { upload } from "../../middleware/upload";
 import { prisma } from "../../lib/prisma";
 import { createEmployeeSchema, updateEmployeeSchema, updateOwnProfileSchema, listEmployeesQuerySchema } from "./employees.schemas";
 import * as employeesController from "./employees.controller";
@@ -12,6 +13,7 @@ router.use(requireAuth);
 
 router.get("/me", asyncHandler(employeesController.getMe));
 router.patch("/me", validate(updateOwnProfileSchema), asyncHandler(employeesController.updateMe));
+router.post("/me/avatar", upload.single("file"), asyncHandler(employeesController.uploadMyAvatar));
 
 router.get(
   "/",

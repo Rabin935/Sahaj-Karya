@@ -10,7 +10,7 @@ import { env } from "../../config/env";
 import { HttpError } from "../../middleware/errorHandler";
 import type { User, Employee } from "@prisma/client";
 
-const MAX_FAILED_ATTEMPTS = 5;
+const MAX_FAILED_ATTEMPTS = 10;
 const LOCKOUT_MINUTES = 15;
 /** After this many recorded failures, subsequent logins require Turnstile. */
 export const CAPTCHA_AFTER_FAILURES = 3;
@@ -94,6 +94,10 @@ export async function revokeRefreshToken(refreshToken: string) {
 
 export async function findUserByEmail(email: string): Promise<UserWithEmployee | null> {
   return prisma.user.findUnique({ where: { email: email.toLowerCase() }, include: { employee: true } });
+}
+
+export async function findUserById(id: string): Promise<UserWithEmployee | null> {
+  return prisma.user.findUnique({ where: { id }, include: { employee: true } });
 }
 
 export async function verifyPassword(user: User, password: string): Promise<boolean> {
@@ -300,13 +304,19 @@ export async function disableMfa(userId: string) {
 export const REFRESH_COOKIE_NAME = "refresh_token";
 
 export function refreshCookieOptions() {
-  // Refresh tokens are never readable by JS (httpOnly), never sent cross-site
-  // (SameSite=strict), and only over TLS in production (Secure).
+  // Refresh tokens are never readable by JS (httpOnly), only over TLS in
+  // production (Secure), and never sent on a cross-SITE request (SameSite=
+  // lax blocks that) — but the frontend and API run on different PORTS (and,
+  // for the VM dev setup, a bare LAN IP rather than a hostname), which is a
+  // same-site-different-origin fetch, not a cross-site one. SameSite=strict
+  // is unreliable for exactly this shape of request in some browsers; Lax
+  // still blocks the cross-site cases SameSite exists to prevent (CSRF via
+  // a third-party site), so it's the right tradeoff here, not a weakening.
   // Rotation + reuse detection live in rotateTokenPair() via Redis family/jti.
   return {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: "strict" as const,
+    sameSite: "lax" as const,
     path: "/api/auth",
     maxAge: env.jwtRefreshTtlDays * 24 * 60 * 60 * 1000,
   };

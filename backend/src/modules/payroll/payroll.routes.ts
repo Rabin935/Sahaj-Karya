@@ -5,8 +5,17 @@ import { requireRole, requireOwnershipOrRole } from "../../middleware/rbac";
 import { requireStepUp } from "../../middleware/stepUp";
 import { validate } from "../../middleware/validate";
 import { prisma } from "../../lib/prisma";
-import { updateSalarySchema, createBatchSchema } from "./payroll.schemas";
+import {
+  updateSalarySchema,
+  createBatchSchema,
+  paySchema,
+  payAllSchema,
+  previewQuerySchema,
+  overviewQuerySchema,
+  transactionsQuerySchema,
+} from "./payroll.schemas";
 import * as payrollController from "./payroll.controller";
+import * as payController from "./pay.controller";
 
 const router = Router();
 router.use(requireAuth);
@@ -19,6 +28,13 @@ router.get("/batches", requireRole(["hr_staff", "admin"]), asyncHandler(payrollC
 router.get("/batches/:id", requireRole(["hr_staff", "admin"]), asyncHandler(payrollController.getBatch));
 router.post("/batches/:id/approve", requireRole(["hr_staff", "admin"]), requireStepUp, asyncHandler(payrollController.approveBatchHandler));
 router.post("/batches/:id/disburse", requireRole(["hr_staff", "admin"]), requireStepUp, asyncHandler(payrollController.disburseBatchHandler));
+
+// --- new single-actor pay flow (unified Managers/Employees table) ---
+router.get("/overview", requireRole(["hr_staff", "admin"]), validate(overviewQuerySchema, "query"), asyncHandler(payrollController.getOverview));
+router.get("/preview", requireRole(["hr_staff", "admin"]), validate(previewQuerySchema, "query"), asyncHandler(payController.preview));
+router.get("/transactions", requireRole(["hr_staff", "admin"]), validate(transactionsQuerySchema, "query"), asyncHandler(payrollController.listTransactionHistory));
+router.post("/pay", requireRole(["hr_staff", "admin"]), requireStepUp, validate(paySchema), asyncHandler(payController.pay));
+router.post("/pay-all", requireRole(["hr_staff", "admin"]), requireStepUp, validate(payAllSchema), asyncHandler(payController.payAll));
 
 router.get(
   "/transactions/:id",

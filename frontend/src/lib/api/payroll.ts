@@ -1,5 +1,16 @@
 import { apiFetch } from "./client";
-import type { PayrollBatch, PayrollRecord, PayrollTransaction } from "./types";
+import type {
+  Paginated,
+  PayAllResult,
+  PayPreview,
+  PayResult,
+  PayrollBatch,
+  PayrollOverviewResponse,
+  PayrollRecord,
+  PayrollTransaction,
+  TransactionHistoryParams,
+  TransactionHistoryRow,
+} from "./types";
 
 export function getMyPayroll() {
   return apiFetch<{ records: PayrollRecord[]; transactions: PayrollTransaction[] }>("/api/payroll/me");
@@ -42,4 +53,38 @@ export function disburseBatch(id: string, stepUpToken: string) {
 
 export function getTransaction(id: string) {
   return apiFetch<PayrollTransaction>(`/api/payroll/transactions/${id}`);
+}
+
+export function getOverview(period: string) {
+  return apiFetch<PayrollOverviewResponse>(`/api/payroll/overview?period=${encodeURIComponent(period)}`);
+}
+
+export function previewPay(employeeId: string, period: string) {
+  return apiFetch<PayPreview>(
+    `/api/payroll/preview?employeeId=${encodeURIComponent(employeeId)}&period=${encodeURIComponent(period)}`
+  );
+}
+
+export function pay(employeeId: string, period: string, stepUpToken: string) {
+  return apiFetch<PayResult>("/api/payroll/pay", {
+    method: "POST",
+    body: JSON.stringify({ employeeId, period }),
+    stepUpToken,
+  });
+}
+
+export function payAll(period: string, stepUpToken: string) {
+  return apiFetch<PayAllResult>("/api/payroll/pay-all", {
+    method: "POST",
+    body: JSON.stringify({ period }),
+    stepUpToken,
+  });
+}
+
+export function getTransactionHistory(params: TransactionHistoryParams) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") qs.set(key, String(value));
+  });
+  return apiFetch<Paginated<TransactionHistoryRow>>(`/api/payroll/transactions?${qs.toString()}`);
 }

@@ -7,6 +7,16 @@ function todayDateOnly(): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
+export async function getMyAttendance(req: Request, res: Response) {
+  if (!req.user!.employeeId) throw new HttpError(400, "Only employees with a linked profile have attendance records");
+
+  const record = await prisma.attendance.findUnique({
+    where: { employeeId_date: { employeeId: req.user!.employeeId, date: todayDateOnly() } },
+  });
+
+  return res.json(record);
+}
+
 export async function checkIn(req: Request, res: Response) {
   if (!req.user!.employeeId) throw new HttpError(400, "Only employees with a linked profile can check in");
 

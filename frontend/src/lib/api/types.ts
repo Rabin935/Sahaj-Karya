@@ -24,6 +24,7 @@ export interface Employee {
   dateJoined: string;
   employmentStatus: EmploymentStatus;
   phone: string | null;
+  avatarUrl?: string | null;
   nationalId?: string;
   bankAccountNo?: string;
   userId?: string | null;
@@ -64,6 +65,70 @@ export interface PayrollBatch {
   approvedAt: string | null;
   disbursedAt: string | null;
   transactions: PayrollTransaction[];
+}
+
+export interface PayrollOverviewRow {
+  employeeId: string;
+  fullName: string;
+  position: string;
+  sectorName: string;
+  baseSalary: number | null;
+  lastPaidAt: string | null;
+  currentStatus: TransactionStatus;
+  currentAmount: number | null;
+  currentGatewayRefId: string | null;
+}
+
+export interface PayrollOverviewResponse {
+  period: string;
+  managers: PayrollOverviewRow[];
+  employees: PayrollOverviewRow[];
+}
+
+export interface PayPreview {
+  net: number;
+  baseSalary: number;
+  allowances: number;
+  unpaidDays: number;
+  tax: number;
+}
+
+export interface PayResult {
+  transaction: { id: string; status: TransactionStatus; gatewayRefId: string | null; amount: number };
+  alreadyPaid: boolean;
+  message?: string;
+}
+
+export interface PayAllResult {
+  period: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  alreadyPaid: number;
+  skipped: number;
+}
+
+export interface TransactionHistoryRow {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  period: string;
+  amount: number;
+  gatewayRefId: string | null;
+  status: TransactionStatus;
+  failureReason: string | null;
+  processedByEmail: string | null;
+  createdAt: string;
+}
+
+export interface TransactionHistoryParams {
+  employeeId?: string;
+  status?: TransactionStatus;
+  period?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export type LeaveType = "sick" | "annual" | "unpaid" | "other";

@@ -1,25 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { format } from "date-fns";
-import { Phone, Save, Star, Fingerprint, Landmark, Briefcase, Building2, CalendarDays } from "lucide-react";
+import { Phone, Save, Star, Fingerprint, Landmark, Briefcase, Building2, CalendarDays, Camera } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSpinner, Spinner } from "@/components/shared/spinner";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/providers/auth-provider";
-import { useMyProfile, useUpdateMyProfile } from "@/lib/hooks/employees";
+import { useMyProfile, useUpdateMyProfile, useUploadMyAvatar } from "@/lib/hooks/employees";
 import { useSectors } from "@/lib/hooks/sectors";
 import { useMyReviews } from "@/lib/hooks/reviews";
 import { ROLE_LABELS } from "@/lib/nav-config";
 import { ApiError } from "@/lib/api/client";
+
+const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp";
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 function initials(name: string) {
   return name
@@ -36,25 +39,48 @@ export default function ProfilePage() {
   const { data: sectors } = useSectors();
   const { data: reviews } = useMyReviews();
   const updateProfile = useUpdateMyProfile();
+  const uploadAvatar = useUploadMyAvatar();
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
-  const [phone, setPhone] = useState("");
-
-  useEffect(() => {
-    if (profile) setPhone(profile.phone ?? "");
-  }, [profile]);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
 
   if (isLoading) return <PageSpinner />;
   if (!profile) return <EmptyState icon={Briefcase} title="No profile found" description="This account has no linked employee record." />;
 
-  const sectorName = sectors?.find((s) => s.id === profile.sectorId)?.name ?? "—";
-  const dirty = phone !== (profile.phone ?? "");
+  const sectorName = sectors?.find((s) => s.id === profile.sectorId)?.name ?? "-";
+  const profilePhone = profile.phone ?? "";
+  const phone = phoneDraft ?? profilePhone;
+  const dirty = phoneDraft !== null && phoneDraft !== profilePhone;
 
   async function handleSave() {
     try {
       await updateProfile.mutateAsync({ phone });
+      setPhoneDraft(null);
       toast.success("Profile updated");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Update failed");
+    }
+  }
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!AVATAR_ACCEPT.split(",").includes(file.type)) {
+      toast.error("Profile pictures must be PNG, JPEG, or WEBP.");
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.error("Image must be 5MB or smaller.");
+      return;
+    }
+
+    try {
+      await uploadAvatar.mutateAsync(file);
+      toast.success("Profile picture updated");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Upload failed");
     }
   }
 
@@ -65,9 +91,28 @@ export default function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardContent className="flex flex-col items-center gap-3 pt-2 text-center">
-            <Avatar size="lg" className="size-16">
-              <AvatarFallback className="text-lg">{initials(profile.fullName)}</AvatarFallback>
-            </Avatar>
+            <div className="relative">
+              <Avatar size="lg" className="size-16">
+                {profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt={profile.fullName} /> : null}
+                <AvatarFallback className="text-lg">{initials(profile.fullName)}</AvatarFallback>
+              </Avatar>
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={uploadAvatar.isPending}
+                aria-label="Change profile picture"
+                className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full border bg-background shadow-sm transition-colors hover:bg-accent disabled:opacity-50"
+              >
+                {uploadAvatar.isPending ? <Spinner className="size-3" /> : <Camera className="size-3.5" />}
+              </button>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept={AVATAR_ACCEPT}
+                onChange={handleAvatarChange}
+                className="hidden"
+              />
+            </div>
             <div>
               <p className="text-lg font-semibold">{profile.fullName}</p>
               <p className="text-sm text-muted-foreground">{user?.email}</p>
@@ -96,7 +141,7 @@ export default function ProfilePage() {
                 <Label htmlFor="phone">Phone number</Label>
                 <div className="relative">
                   <Phone className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} className="pl-8" placeholder="+977-98XXXXXXXX" />
+                  <Input id="phone" value={phone} onChange={(e) => setPhoneDraft(e.target.value)} className="pl-8" placeholder="+977-98XXXXXXXX" />
                 </div>
               </div>
               <Button onClick={handleSave} disabled={!dirty || updateProfile.isPending} className="w-fit">

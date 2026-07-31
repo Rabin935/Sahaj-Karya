@@ -7,7 +7,7 @@ import { kvStore } from "../lib/kvStore";
  * endpoint per the security spec: rate-limited per IP and per account.
  *
  * AUDIT (credential stuffing / CWE-307): per-IP (20/15m) and per-account
- * (10/15m) ceilings plus the 5-attempt lockout in auth.service stop *concentrated*
+ * (10/15m) ceilings plus the 10-attempt lockout in auth.service stop *concentrated*
  * brute force from one IP or against one mailbox. They do **not** stop
  * *distributed* credential stuffing: an attacker who rotates IPs and spreads
  * guesses across many accounts keeps every individual bucket under the
@@ -62,6 +62,14 @@ export const mfaSetupRateLimitByAccount = rateLimit({
   max: 10,
   windowSeconds: 15 * 60,
   keyFn: (req) => req.user?.id ?? "unknown",
+});
+
+/** Post-password "select the matching icon" human-check verification — throttle guessing by IP. */
+export const humanCheckRateLimitByIp = rateLimit({
+  keyPrefix: "human-check-ip",
+  max: 30,
+  windowSeconds: 15 * 60,
+  keyFn: (req) => req.ip ?? "unknown",
 });
 
 /** Refresh-token rotation endpoint — coarse per-IP throttle against abuse/DoS. */

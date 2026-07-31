@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import path from "path";
+import crypto from "crypto";
 
 dotenv.config();
 
@@ -100,7 +101,25 @@ export const env = {
   signedUrlTtlMin: Number(process.env.SIGNED_URL_TTL_MIN ?? 10),
 
   paymentGateway: process.env.PAYMENT_GATEWAY ?? "esewa",
-  paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET ?? "dev-webhook-secret-change-me",
+  /**
+   * Webhook HMAC secret. Previously fell back to a hard-coded literal
+   * ("dev-webhook-secret-change-me") if unset — anyone who read the source
+   * (public, since it's committed) could forge gateway callbacks against any
+   * deployment that forgot to set this. Now required in production and
+   * dev-defaulted only to a random per-boot value, never a fixed string, so
+   * an unset var can never silently degrade to a guessable secret.
+   */
+  paymentWebhookSecret: (() => {
+    const value = process.env.PAYMENT_WEBHOOK_SECRET;
+    const isProd = process.env.NODE_ENV === "production";
+    if (!value) {
+      if (isProd) {
+        throw new Error("Missing required environment variable: PAYMENT_WEBHOOK_SECRET");
+      }
+      return crypto.randomBytes(32).toString("base64url");
+    }
+    return value;
+  })(),
   /** Base URL disbursement calls are made against once the gateway integration is real, not simulated. Must resolve to a host in paymentGatewayAllowedHosts (see lib/safeOutboundFetch.ts). */
   paymentGatewayBaseUrl: process.env.PAYMENT_GATEWAY_BASE_URL ?? "https://rc-epay.esewa.com.np",
   /** Outbound-request allow-list for the payment gateway — never accept a gateway URL from request input. */
@@ -125,4 +144,45 @@ export const env = {
     }
     return value;
   })(),
+
+  /**
+   * eSewa merchant credentials. Read server-side only, never returned in any
+   * API response — see gateway.service.ts. The gateway call itself is still
+   * simulated (no real network request to esewa.com.np), so these values are
+   * currently unused by any outbound call, but are wired through so a real
+   * `safeFetch` integration has a real drop-in point. Dev defaults are
+   * eSewa's own publicly-documented RC sandbox test merchant credentials.
+   */
+  esewaMerchantCode: (() => {
+    const value = process.env.ESEWA_MERCHANT_CODE;
+    const isProd = process.env.NODE_ENV === "production";
+    if (!value) {
+      if (isProd) {
+        throw new Error("Missing required environment variable: ESEWA_MERCHANT_CODE");
+      }
+      return "EPAYTEST";
+    }
+    return value;
+  })(),
+  esewaSecretKey: (() => {
+    const value = process.env.ESEWA_SECRET_KEY;
+    const isProd = process.env.NODE_ENV === "production";
+    if (!value) {
+      if (isProd) {
+        throw new Error("Missing required environment variable: ESEWA_SECRET_KEY");
+      }
+      return "8gBm/:&EnhH.1/q";
+    }
+    return value;
+  })(),
+
+  /**
+   * Cloudinary (profile picture storage). Optional at boot — only enforced
+   * lazily by lib/cloudinary.ts when an avatar upload is actually attempted,
+   * so instances that don't use the feature don't need real credentials.
+   */
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
+  cloudinaryFolder: process.env.CLOUDINARY_FOLDER ?? "sahaj-karya/profiles",
 };

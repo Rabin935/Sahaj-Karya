@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { Banknote, Plus, ExternalLink, PlayCircle, CheckCircle2, FileText } from "lucide-react";
+import { Banknote, ChevronDown, ExternalLink, FileText, History, RefreshCw, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSpinner, Spinner } from "@/components/shared/spinner";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -12,21 +13,22 @@ import { useHasRole } from "@/components/shared/role-gate";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useStepUp } from "@/components/providers/step-up-provider";
-import { useMyPayroll, useBatches, useBatch, useCreateBatch, useApproveBatch, useDisburseBatch } from "@/lib/hooks/payroll";
+import { useMyPayroll, useOverview, useBatches, useApproveBatch } from "@/lib/hooks/payroll";
 import { useDocuments, openDocument } from "@/lib/hooks/documents";
+import { formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/api/client";
+import { PayDialog, type PayDialogTarget } from "@/components/payroll/pay-dialog";
+import type { PayrollOverviewRow } from "@/lib/api/types";
 
 export default function PayrollPage() {
   const isHrOrAdmin = useHasRole(["hr_staff", "admin"]);
   return (
     <div className="grid gap-6">
-      <PageHeader title="Payroll" description={isHrOrAdmin ? "Run and manage company payroll batches." : "Your salary history and payslips."} />
+      <PageHeader title="Payroll" description={isHrOrAdmin ? "Pay employees and managers for the current period." : "Your salary history and payslips."} />
       {isHrOrAdmin ? <AdminPayrollView /> : <MyPayrollView />}
     </div>
   );
@@ -109,175 +111,164 @@ function MyPayrollView() {
 }
 
 function AdminPayrollView() {
-  const { data: batches, isLoading } = useBatches();
-  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const { data: overview, isLoading } = useOverview(period);
+  const { data: batches } = useBatches();
+  const { user } = useAuth();
+  const { requestStepUp } = useStepUp();
+  const approveBatch = useApproveBatch();
+  const [payTarget, setPayTarget] = useState<PayDialogTarget | null>(null);
+
+  const allRows = overview ? [...overview.managers, ...overview.employees] : [];
+  const pendingCount = allRows.filter((r) => r.baseSalary !== null && r.currentStatus !== "success").length;
+
+  // Maker-checker: a fresh period's batch starts as "draft" and needs a
+  // *different* HR/Admin to approve it before any payment can be disbursed —
+  // the same user who first touched this period (by clicking Pay, which
+  // creates the batch as a side effect) cannot approve their own period.
+  const currentBatch = batches?.find((b) => b.period === period);
+  const needsApproval = currentBatch?.status === "draft";
+  const canSelfApprove = currentBatch?.runBy === user?.id;
+
+  async function handleApprovePeriod() {
+    if (!currentBatch) return;
+    try {
+      const stepUpToken = await requestStepUp(`Approving payroll for ${period} — a different HR/Admin must disburse it afterward.`);
+      await approveBatch.mutateAsync({ id: currentBatch.id, stepUpToken });
+      toast.success(`Payroll period ${period} approved. Payments can now be processed.`);
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message);
+    }
+  }
 
   return (
     <div className="grid gap-6">
-      <div className="flex justify-end">
-        <CreateBatchDialog />
+      {needsApproval ? (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardContent className="flex flex-wrap items-center gap-3 py-4">
+            <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Payroll for {period} needs approval</p>
+              <p className="text-sm text-muted-foreground">
+                {canSelfApprove
+                  ? "You created this period's payroll batch, so you cannot approve it yourself — a different HR/Admin must."
+                  : "A different HR/Admin must approve this period before any payment can be processed (maker-checker: the same person cannot both request and approve a payout)."}
+              </p>
+            </div>
+            {!canSelfApprove ? (
+              <Button size="sm" variant="outline" onClick={handleApprovePeriod} disabled={approveBatch.isPending}>
+                {approveBatch.isPending ? <Spinner /> : null}
+                Approve this period
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="w-40" />
+        <Button
+          size="sm"
+          onClick={() => setPayTarget({ mode: "bulk", count: pendingCount })}
+          disabled={!overview || pendingCount === 0}
+        >
+          Pay All Pending{pendingCount ? ` (${pendingCount})` : ""}
+        </Button>
+        <Link href="/payroll/history" className="ml-auto">
+          <Button size="sm" variant="outline">
+            <History className="size-4" /> Payment History
+          </Button>
+        </Link>
       </div>
 
       {isLoading ? (
         <PageSpinner />
-      ) : !batches?.length ? (
-        <EmptyState icon={Banknote} title="No payroll batches yet" description="Create a draft batch for a period to get started." />
+      ) : !overview ? (
+        <EmptyState icon={Banknote} title="Unable to load payroll overview" />
       ) : (
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Period</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Line items</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {batches.map((b) => (
-                <TableRow key={b.id}>
-                  <TableCell className="font-medium">{b.period}</TableCell>
-                  <TableCell>
-                    <StatusBadge status={b.status} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{b._count.transactions}</TableCell>
-                  <TableCell className="text-muted-foreground">{format(new Date(b.createdAt), "MMM d, yyyy")}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedBatchId(b.id)}>
-                      View
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        <>
+          <PayrollSection title="Managers" rows={overview.managers} onPay={setPayTarget} />
+          <PayrollSection title="Employees" rows={overview.employees} onPay={setPayTarget} />
+        </>
       )}
 
-      <Sheet open={Boolean(selectedBatchId)} onOpenChange={(o) => !o && setSelectedBatchId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-          {selectedBatchId ? <BatchDetail batchId={selectedBatchId} /> : null}
-        </SheetContent>
-      </Sheet>
+      <PayDialog target={payTarget} period={period} onOpenChange={(o) => !o && setPayTarget(null)} />
     </div>
   );
 }
 
-function CreateBatchDialog() {
-  const [open, setOpen] = useState(false);
-  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
-  const createBatch = useCreateBatch();
-  const { requestStepUp } = useStepUp();
-
-  async function handleCreate() {
-    try {
-      const stepUpToken = await requestStepUp("Creating a payroll batch is a sensitive action and requires re-authentication.");
-      await createBatch.mutateAsync({ period, stepUpToken });
-      toast.success(`Draft batch created for ${period}`);
-      setOpen(false);
-    } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
-    }
-  }
-
+function PayrollSection({
+  title,
+  rows,
+  onPay,
+}: {
+  title: string;
+  rows: PayrollOverviewRow[];
+  onPay: (target: PayDialogTarget) => void;
+}) {
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" />}>
-        <Plus className="size-4" /> New batch
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create payroll batch</DialogTitle>
-          <DialogDescription>Net pay is calculated server-side from each employee&apos;s salary record and unpaid leave.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-1.5">
-          <Label>Period</Label>
-          <Input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button onClick={handleCreate} disabled={createBatch.isPending}>
-            {createBatch.isPending ? <Spinner /> : null}
-            Create draft
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function BatchDetail({ batchId }: { batchId: string }) {
-  const { data: batch } = useBatch(batchId);
-  const approveBatch = useApproveBatch();
-  const disburseBatch = useDisburseBatch();
-  const { requestStepUp } = useStepUp();
-
-  if (!batch) return <PageSpinner />;
-
-  const total = batch.transactions.reduce((sum, t) => sum + Number(t.amount), 0);
-
-  async function handleApprove() {
-    try {
-      const stepUpToken = await requestStepUp("Approving a payroll batch locks the calculated amounts.");
-      await approveBatch.mutateAsync({ id: batchId, stepUpToken });
-      toast.success("Batch approved");
-    } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
-    }
-  }
-
-  async function handleDisburse() {
-    try {
-      const stepUpToken = await requestStepUp("Disbursing payroll sends real money via the sandbox gateway.");
-      await disburseBatch.mutateAsync({ id: batchId, stepUpToken });
-      toast.success("Disbursement started");
-    } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message);
-    }
-  }
-
-  return (
-    <>
-      <SheetHeader>
-        <SheetTitle>Batch — {batch.period}</SheetTitle>
-        <SheetDescription>
-          <StatusBadge status={batch.status} /> <span className="ml-2">{batch.transactions.length} employees · {total.toLocaleString()} total</span>
-        </SheetDescription>
-      </SheetHeader>
-
-      <div className="flex gap-2 px-4">
-        {batch.status === "draft" ? (
-          <Button size="sm" onClick={handleApprove} disabled={approveBatch.isPending}>
-            {approveBatch.isPending ? <Spinner /> : <CheckCircle2 className="size-4" />}
-            Approve
-          </Button>
-        ) : null}
-        {batch.status === "approved" || batch.status === "partial_failure" ? (
-          <Button size="sm" onClick={handleDisburse} disabled={disburseBatch.isPending}>
-            {disburseBatch.isPending ? <Spinner /> : <PlayCircle className="size-4" />}
-            {batch.status === "partial_failure" ? "Retry disbursement" : "Disburse"}
-          </Button>
-        ) : null}
-        {batch.status === "disbursing" ? (
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> Disbursing…
+    <Card className="p-0">
+      <Collapsible defaultOpen>
+        <CollapsibleTrigger className="px-4 py-3">
+          <span className="font-medium">
+            {title} ({rows.length})
           </span>
-        ) : null}
-      </div>
-
-      <div className="grid gap-2 overflow-y-auto px-4 pb-4">
-        {batch.transactions.map((t) => (
-          <div key={t.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
-            <span className="truncate font-mono text-xs text-muted-foreground">{t.employeeId.slice(0, 8)}</span>
-            <span className="tabular-nums">{Number(t.amount).toLocaleString()}</span>
-            <StatusBadge status={t.status} />
-          </div>
-        ))}
-      </div>
-    </>
+          <ChevronDown className="size-4 text-muted-foreground" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          {rows.length === 0 ? (
+            <div className="px-4 pb-4">
+              <EmptyState icon={Banknote} title={`No ${title.toLowerCase()}`} />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Sector</TableHead>
+                  <TableHead>Base Salary</TableHead>
+                  <TableHead>Last Paid</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => (
+                  <TableRow key={r.employeeId}>
+                    <TableCell className="font-medium">{r.fullName}</TableCell>
+                    <TableCell className="text-muted-foreground">{r.sectorName}</TableCell>
+                    <TableCell className="tabular-nums">{formatCurrency(r.baseSalary)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {r.lastPaidAt ? format(new Date(r.lastPaidAt), "MMM d, yyyy") : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={r.currentStatus} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {r.baseSalary === null ? (
+                        <span className="text-xs text-muted-foreground">No salary record</span>
+                      ) : r.currentStatus === "success" ? null : r.currentStatus === "failed" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onPay({ mode: "single", employeeId: r.employeeId, employeeName: r.fullName })}
+                        >
+                          <RefreshCw className="size-4" /> Retry
+                        </Button>
+                      ) : (
+                        <Button size="sm" onClick={() => onPay({ mode: "single", employeeId: r.employeeId, employeeName: r.fullName })}>
+                          Pay
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   );
 }
 

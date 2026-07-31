@@ -17,6 +17,11 @@ import { validateOutboundUrlShape } from "../../lib/safeOutboundFetch";
  * `safeFetch(env.paymentGatewayBaseUrl + path, { allowList: env.paymentGatewayAllowedHosts })`
  * in place of the simulated block below. Never accept a gateway/callback URL
  * from request input — the base URL is env-configured only.
+ *
+ * `env.esewaMerchantCode`/`env.esewaSecretKey` are the merchant credentials a
+ * real call would sign the request with (e.g. as form fields / an HMAC over
+ * the payload, per eSewa's v2 ePay spec) — read server-side only, never
+ * returned in any API response. Unused by the simulated block below.
  */
 export interface GatewayDisburseResult {
   success: boolean;

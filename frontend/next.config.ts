@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Lets the Kali VM (reaching this host at 192.168.254.1 over the VMware
+  // host-only adapter) load the dev server without Next's cross-origin guard
+  // rejecting the request.
+  allowedDevOrigins: ["192.168.254.1"],
   // Content-Security-Policy is set per-request (with a nonce) in src/proxy.ts.
   // These are the static headers that don't need a nonce.
   async headers() {

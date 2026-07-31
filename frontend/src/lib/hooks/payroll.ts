@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api/payroll";
+import type { TransactionHistoryParams } from "@/lib/api/types";
 
 export function useMyPayroll() {
   return useQuery({ queryKey: ["payroll", "me"], queryFn: api.getMyPayroll });
@@ -52,5 +53,52 @@ export function useDisburseBatch() {
       qc.invalidateQueries({ queryKey: ["payroll", "batches"] });
       qc.invalidateQueries({ queryKey: ["payroll", "batches", batch.id] });
     },
+  });
+}
+
+export function useOverview(period: string) {
+  return useQuery({ queryKey: ["payroll", "overview", period], queryFn: () => api.getOverview(period), enabled: Boolean(period) });
+}
+
+export function usePreviewPay(employeeId: string | undefined, period: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["payroll", "preview", employeeId, period],
+    queryFn: () => api.previewPay(employeeId as string, period),
+    enabled: enabled && Boolean(employeeId),
+  });
+}
+
+export function usePay() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, period, stepUpToken }: { employeeId: string; period: string; stepUpToken: string }) =>
+      api.pay(employeeId, period, stepUpToken),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["payroll", "overview"] });
+      qc.invalidateQueries({ queryKey: ["payroll", "transactions"] });
+      // A pay attempt creates/touches the period's batch even when it fails
+      // the maker-checker check — refetch so the "needs approval" banner
+      // picks up a freshly-created draft batch right away.
+      qc.invalidateQueries({ queryKey: ["payroll", "batches"] });
+    },
+  });
+}
+
+export function usePayAll() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ period, stepUpToken }: { period: string; stepUpToken: string }) => api.payAll(period, stepUpToken),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["payroll", "overview"] });
+      qc.invalidateQueries({ queryKey: ["payroll", "transactions"] });
+      qc.invalidateQueries({ queryKey: ["payroll", "batches"] });
+    },
+  });
+}
+
+export function useTransactionHistory(params: TransactionHistoryParams) {
+  return useQuery({
+    queryKey: ["payroll", "transactions", params],
+    queryFn: () => api.getTransactionHistory(params),
   });
 }

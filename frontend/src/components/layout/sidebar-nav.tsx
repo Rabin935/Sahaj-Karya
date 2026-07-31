@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { Logo } from "@/components/logo";
 import { NAV_ITEMS } from "@/lib/nav-config";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,8 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <ShieldCheck className="size-4" />
-        </div>
-        <span className="font-semibold tracking-tight">Sahaj-Karya</span>
+      <div className="flex h-14 items-center px-4">
+        <Logo />
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2">

@@ -6,6 +6,7 @@ import { validate } from "../../middleware/validate";
 import {
   loginRateLimitByIp,
   loginRateLimitByAccount,
+  humanCheckRateLimitByIp,
   refreshRateLimitByIp,
   mfaRateLimitByAccount,
   mfaSetupRateLimitByAccount,
@@ -15,9 +16,11 @@ import {
 } from "../../middleware/rateLimit";
 import {
   loginSchema,
-  legacyLoginSchema,
+  humanCheckVerifySchema,
   mfaVerifySchema,
   mfaSetupConfirmSchema,
+  stepUpPasswordSchema,
+  stepUpCaptchaSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
 } from "./auth.schemas";
@@ -34,10 +37,35 @@ const router = Router();
  */
 
 router.post("/login", loginRateLimitByIp, loginRateLimitByAccount, validate(loginSchema), asyncHandler(authController.login));
-router.post("/legacy-login", loginRateLimitByIp, loginRateLimitByAccount, validate(legacyLoginSchema), asyncHandler(authController.legacyLogin));
+router.post(
+  "/human-check/verify",
+  humanCheckRateLimitByIp,
+  validate(humanCheckVerifySchema),
+  asyncHandler(authController.humanCheckVerify),
+);
 router.post("/refresh", refreshRateLimitByIp, asyncHandler(authController.refresh));
 router.post("/logout", requireAuth, asyncHandler(authController.logout));
 router.post("/mfa/verify", requireAuth, mfaRateLimitByAccount, validate(mfaVerifySchema), asyncHandler(authController.mfaVerify));
+/*
+ * Two-phase step-up for the payroll "Pay" flow's fake eSewa UI: credential
+ * first (password or OTP), then a human-check captcha — the stepUpToken is
+ * only minted after both succeed. Distinct from /mfa/verify above, which the
+ * rest of the app's step-up dialog still uses as a single-phase check.
+ */
+router.post(
+  "/step-up/password",
+  requireAuth,
+  mfaRateLimitByAccount,
+  validate(stepUpPasswordSchema),
+  asyncHandler(authController.stepUpPasswordInit),
+);
+router.post(
+  "/step-up/captcha",
+  requireAuth,
+  humanCheckRateLimitByIp,
+  validate(stepUpCaptchaSchema),
+  asyncHandler(authController.stepUpCaptchaConfirm),
+);
 router.post(
   "/mfa/setup/init",
   requireAuth,

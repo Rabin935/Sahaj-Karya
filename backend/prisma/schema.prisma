@@ -118,6 +118,7 @@ model User {
   submissionsReviewed   TaskSubmission[]        @relation("ReviewedByUser")
   payrollBatchesRun     PayrollBatch[]          @relation("RunByUser")
   payrollBatchesApproved PayrollBatch[]         @relation("ApprovedPayrollBatch")
+  payrollTxnsProcessed  PayrollTransaction[]    @relation("ProcessedByPayrollTxn")
   auditLogs             AuditLog[]              @relation("ActorUser")
   passwordHistory       PasswordHistory[]
 
@@ -150,6 +151,9 @@ model Employee {
   bankAccountNo     String            @map("bank_account_no") // [ENC] AES-256-GCM
   employmentStatus  EmploymentStatus  @default(active) @map("employment_status")
   phone             String?
+  avatarUrl         String?           @map("avatar_url")
+  /// Cloudinary public_id — needed to overwrite/delete the asset on re-upload.
+  avatarPublicId    String?           @map("avatar_public_id")
   createdAt         DateTime          @default(now()) @map("created_at")
   updatedAt         DateTime          @updatedAt @map("updated_at")
 
@@ -230,11 +234,13 @@ model PayrollTransaction {
   idempotencyKey  String             @unique @map("idempotency_key")
   status          TransactionStatus  @default(pending)
   failureReason   String?            @map("failure_reason")
+  processedBy     String?            @map("processed_by")
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")
 
   batch           PayrollBatch       @relation(fields: [batchId], references: [id])
   employee        Employee           @relation(fields: [employeeId], references: [id])
+  processedByUser User?              @relation("ProcessedByPayrollTxn", fields: [processedBy], references: [id])
 
   @@index([batchId])
   @@index([employeeId])

@@ -33,6 +33,11 @@ export default async function RootLayout({
 
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        {/* Lets client components (e.g. the Turnstile loader) read the per-request
+            CSP nonce and stamp it on scripts they create at runtime. */}
+        <meta property="csp-nonce" nonce={nonce} content={nonce} />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
           <QueryProvider>

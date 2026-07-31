@@ -5,6 +5,11 @@ import { recordAudit, AuditActions } from "../../lib/audit";
 import { decryptField } from "../../lib/crypto";
 import { serializeEmployee, createEmployeeWithUser, encryptEmployeeSecrets, assertSectorExists } from "./employees.service";
 import { assertNotPeerHrRecord } from "../../lib/peerIsolation";
+import { assertSafeUpload } from "../../lib/fileValidation";
+import { uploadAvatar } from "../../lib/cloudinary";
+
+/** Avatars are pictures, not documents — narrower than the PDF+image allow-list used for documents. */
+const ALLOWED_AVATAR_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export async function getMe(req: Request, res: Response) {
   if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
@@ -25,6 +30,36 @@ export async function updateMe(req: Request, res: Response) {
   });
 
   await recordAudit({ actorId: req.user!.id, action: AuditActions.UPDATE_EMPLOYEE, resourceType: "employee", resourceId: employee.id, ipAddress: req.ip, metadata: { fields: ["phone"] } });
+
+  return res.json(serializeEmployee(employee, req.user!, req.user!.role));
+}
+
+export async function uploadMyAvatar(req: Request, res: Response) {
+  if (!req.user!.employeeId) throw new HttpError(404, "No employee profile linked to this account");
+
+  const file = req.file;
+  if (!file) throw new HttpError(400, "No file provided (expected multipart field 'file')");
+
+  // Magic-byte sniffing + extension allow-list — client MIME/name never trusted alone.
+  const { mime } = await assertSafeUpload(file.buffer, file.originalname);
+  if (!ALLOWED_AVATAR_MIME_TYPES.has(mime)) {
+    throw new HttpError(415, "Profile pictures must be PNG, JPEG, or WEBP.");
+  }
+
+  const result = await uploadAvatar(file.buffer, req.user!.employeeId);
+
+  const employee = await prisma.employee.update({
+    where: { id: req.user!.employeeId },
+    data: { avatarUrl: result.secure_url, avatarPublicId: result.public_id },
+  });
+
+  await recordAudit({
+    actorId: req.user!.id,
+    action: AuditActions.UPDATE_AVATAR,
+    resourceType: "employee",
+    resourceId: employee.id,
+    ipAddress: req.ip,
+  });
 
   return res.json(serializeEmployee(employee, req.user!, req.user!.role));
 }

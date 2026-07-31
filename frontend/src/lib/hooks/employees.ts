@@ -23,6 +23,14 @@ export function useUpdateMyProfile() {
   });
 }
 
+export function useUploadMyAvatar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => api.uploadMyAvatar(file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["employees", "me"] }),
+  });
+}
+
 export function useCreateEmployee() {
   const qc = useQueryClient();
   return useMutation({

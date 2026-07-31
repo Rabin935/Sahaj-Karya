@@ -9,14 +9,29 @@ export const loginSchema = strictObject({
   captchaToken: z.string().min(1).optional(),
 });
 
-export const legacyLoginSchema = strictObject({
-  email: z.string().email(),
-  password: z.string().min(1),
+export const humanCheckVerifySchema = strictObject({
+  challengeId: z.string().uuid(),
+  selectedIcon: z.string().min(1).max(64),
 });
 
 export const mfaVerifySchema = strictObject({
   otp: z.string().length(6).optional(),
   password: z.string().min(1).optional(),
+});
+
+/**
+ * Two-phase step-up (payroll "Pay" flow's fake eSewa UI): credential first,
+ * then a human-check captcha, only then a stepUpToken is issued. See
+ * auth.controller.ts stepUpPasswordInit / stepUpCaptchaConfirm.
+ */
+export const stepUpPasswordSchema = strictObject({
+  otp: z.string().length(6).optional(),
+  password: z.string().min(1).optional(),
+});
+
+export const stepUpCaptchaSchema = strictObject({
+  challengeId: z.string().uuid(),
+  selectedIcon: z.string().min(1).max(64),
 });
 
 export const mfaSetupConfirmSchema = strictObject({

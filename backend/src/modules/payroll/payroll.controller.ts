@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { Request, Response } from "../../types/http";
 import { prisma } from "../../lib/prisma";
 import { decryptField, encryptField } from "../../lib/crypto";
@@ -104,4 +105,114 @@ export async function getTransaction(req: Request, res: Response) {
   const txn = await prisma.payrollTransaction.findUnique({ where: { id: req.params.id }, include: { batch: { select: { period: true, status: true } } } });
   if (!txn) throw new HttpError(404, "Transaction not found");
   return res.json(txn);
+}
+
+/**
+ * Unified Managers/Employees payroll table backing the redesigned payroll
+ * page: one row per active employee, with their current-period payment
+ * status and most recent successful payment date, batched into 3 queries
+ * (no N+1). Role bucketing uses employee.user.role (role lives on User, not
+ * Employee) — employees with no linked User account, or whose role is
+ * employee/hr_staff/admin, are bucketed as "Employees"; only role "manager"
+ * is bucketed as "Managers".
+ */
+export async function getOverview(req: Request, res: Response) {
+  const { period } = req.query as unknown as { period: string };
+
+  const employees = await prisma.employee.findMany({
+    where: { employmentStatus: { not: "terminated" } },
+    include: { user: { select: { role: true } }, sector: { select: { name: true } } },
+    orderBy: { fullName: "asc" },
+  });
+  const employeeIds = employees.map((e) => e.id);
+
+  const [records, currentTxns, successTxns] = await Promise.all([
+    prisma.payrollRecord.findMany({ where: { employeeId: { in: employeeIds } }, orderBy: { effectiveFrom: "desc" } }),
+    prisma.payrollTransaction.findMany({ where: { idempotencyKey: { in: employeeIds.map((id) => `${id}:${period}`) } } }),
+    prisma.payrollTransaction.findMany({ where: { employeeId: { in: employeeIds }, status: "success" }, orderBy: { createdAt: "desc" } }),
+  ]);
+
+  const latestSalaryByEmp = new Map<string, (typeof records)[number]>();
+  for (const r of records) if (!latestSalaryByEmp.has(r.employeeId)) latestSalaryByEmp.set(r.employeeId, r);
+
+  const currentTxnByEmp = new Map(currentTxns.map((t) => [t.employeeId, t]));
+
+  const lastPaidByEmp = new Map<string, Date>();
+  for (const t of successTxns) if (!lastPaidByEmp.has(t.employeeId)) lastPaidByEmp.set(t.employeeId, t.createdAt);
+
+  const rows = employees.map((e) => {
+    const record = latestSalaryByEmp.get(e.id);
+    const currentTxn = currentTxnByEmp.get(e.id);
+    return {
+      employeeId: e.id,
+      fullName: e.fullName,
+      position: e.position,
+      sectorName: e.sector.name,
+      baseSalary: record ? Number(decryptField(record.baseSalary)) : null,
+      lastPaidAt: lastPaidByEmp.get(e.id)?.toISOString() ?? null,
+      // "No transaction row yet this period" is treated as Pending.
+      currentStatus: currentTxn?.status ?? "pending",
+      currentAmount: currentTxn ? Number(currentTxn.amount) : null,
+      currentGatewayRefId: currentTxn?.gatewayRefId ?? null,
+      isManager: e.user?.role === "manager",
+    };
+  });
+
+  return res.json({
+    period,
+    managers: rows.filter((r) => r.isManager).map(({ isManager, ...r }) => r),
+    employees: rows.filter((r) => !r.isManager).map(({ isManager, ...r }) => r),
+  });
+}
+
+/** Payment History: paginated, filterable, append-only log of every processed transaction. hr/admin only. */
+export async function listTransactionHistory(req: Request, res: Response) {
+  const { employeeId, status, period, dateFrom, dateTo, page, pageSize } = req.query as unknown as {
+    employeeId?: string;
+    status?: "pending" | "success" | "failed";
+    period?: string;
+    dateFrom?: Date;
+    dateTo?: Date;
+    page: number;
+    pageSize: number;
+  };
+
+  const where: Prisma.PayrollTransactionWhereInput = {
+    ...(employeeId ? { employeeId } : {}),
+    ...(status ? { status } : {}),
+    ...(period ? { batch: { period } } : {}),
+    ...(dateFrom || dateTo
+      ? { createdAt: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } }
+      : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    prisma.payrollTransaction.count({ where }),
+    prisma.payrollTransaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        employee: { select: { id: true, fullName: true } },
+        batch: { select: { period: true } },
+        processedByUser: { select: { id: true, email: true } },
+      },
+    }),
+  ]);
+
+  const data = rows.map((t) => ({
+    id: t.id,
+    employeeId: t.employeeId,
+    employeeName: t.employee.fullName,
+    period: t.batch.period,
+    amount: Number(t.amount),
+    gatewayRefId: t.gatewayRefId,
+    status: t.status,
+    failureReason: t.failureReason,
+    processedByEmail: t.processedByUser?.email ?? null,
+    createdAt: t.createdAt,
+  }));
+
+  return res.json({ total, page, pageSize, data });
 }

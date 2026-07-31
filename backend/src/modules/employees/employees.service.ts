@@ -23,6 +23,7 @@ export function serializeEmployee(
     dateJoined: employee.dateJoined,
     employmentStatus: employee.employmentStatus,
     phone: employee.phone,
+    avatarUrl: employee.avatarUrl,
     nationalId: isSelfOrPrivileged ? maskSecret(decryptField(employee.nationalId), 4) : undefined,
     bankAccountNo: isSelfOrPrivileged ? maskSecret(decryptField(employee.bankAccountNo)) : undefined,
   };

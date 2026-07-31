@@ -12,21 +12,26 @@ export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
 
-  const apiOrigin = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").trim();
+  // Same-hostname resolution as lib/api/client.ts: matches whatever host the
+  // browser actually used (localhost, a LAN IP, a VM host-only address) so the
+  // CSP connect-src allows exactly the origin the client will call.
+  const requestHostname = (request.headers.get("host") ?? "localhost:3000").split(":")[0];
+  const apiPort = process.env.NEXT_PUBLIC_API_PORT ?? "4000";
+  const apiOrigin = (process.env.NEXT_PUBLIC_API_URL ?? `http://${requestHostname}:${apiPort}`).trim();
   const wsOrigin = apiOrigin.replace(/^http/, "ws");
 
   const cspHeader = `
     default-src 'self';
     script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""};
     style-src 'self' 'nonce-${nonce}';
-    img-src 'self' blob: data:;
+    img-src 'self' blob: data: https://res.cloudinary.com;
     font-src 'self';
     connect-src 'self' ${apiOrigin} ${wsOrigin};
+    frame-src https://challenges.cloudflare.com;
     object-src 'none';
     base-uri 'self';
     form-action 'self';
-    frame-ancestors 'none';
-    upgrade-insecure-requests;
+    frame-ancestors 'none';${isDev ? "" : "\n    upgrade-insecure-requests;"}
   `;
   const contentSecurityPolicyHeaderValue = cspHeader.replace(/\s{2,}/g, " ").trim();
 

@@ -1,3 +1,4 @@
+import PDFDocument from "pdfkit";
 import { prisma } from "../../lib/prisma";
 import { decryptField } from "../../lib/crypto";
 import { HttpError } from "../../middleware/errorHandler";
@@ -175,7 +176,7 @@ export async function disburseBatch(batchId: string, disburserUserId: string) {
         where: { id: txn.id },
         data: { status: "success", gatewayRefId: result.gatewayRefId, failureReason: null },
       });
-      await generatePayslip(txn.employeeId, batch.period, Number(txn.amount), result.gatewayRefId, batch.runBy);
+      await generatePayslipPdf(txn.employeeId, batch.period, Number(txn.amount), result.gatewayRefId, batch.runBy);
     } else {
       anyFailed = true;
       await prisma.payrollTransaction.update({
@@ -209,27 +210,46 @@ export async function disburseBatch(batchId: string, disburserUserId: string) {
   return finished;
 }
 
-async function generatePayslip(employeeId: string, period: string, amount: number, gatewayRefId: string, generatedByUserId: string) {
-  const storageKey = buildStorageKey();
-  const content = [
-    "Sahaj-Karya — Payslip",
-    `Period: ${period}`,
-    `Employee ID: ${employeeId}`,
-    `Net Pay: ${amount.toFixed(2)}`,
-    `Gateway Reference: ${gatewayRefId}`,
-    `Generated: ${new Date().toISOString()}`,
-  ].join("\n");
+function renderPayslipPdf(fields: {
+  period: string;
+  employeeId: string;
+  netPay: number;
+  gatewayRefId: string;
+  generatedAt: string;
+}): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: "A4", margin: 50 });
+    const chunks: Buffer[] = [];
+    doc.on("data", (chunk) => chunks.push(chunk));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
 
-  await saveFile(storageKey, Buffer.from(content, "utf8"));
+    doc.fontSize(16).text("Sahaj-Karya — Payslip");
+    doc.moveDown(0.5).fontSize(11);
+    doc.text(`Period: ${fields.period}`);
+    doc.text(`Employee ID: ${fields.employeeId}`);
+    doc.text(`Net Pay: ${fields.netPay.toFixed(2)}`);
+    doc.text(`Gateway Reference: ${fields.gatewayRefId}`);
+    doc.text(`Generated: ${fields.generatedAt}`);
+    doc.end();
+  });
+}
+
+export async function generatePayslipPdf(employeeId: string, period: string, amount: number, gatewayRefId: string, generatedByUserId: string) {
+  const generatedAt = new Date().toISOString();
+  const buffer = await renderPayslipPdf({ period, employeeId, netPay: amount, gatewayRefId, generatedAt });
+  const storageKey = buildStorageKey();
+
+  await saveFile(storageKey, buffer);
 
   await prisma.document.create({
     data: {
       employeeId,
       docType: "payslip",
       storageKey,
-      originalName: `payslip-${period}.txt`,
-      mimeType: "text/plain",
-      sizeBytes: Buffer.byteLength(content),
+      originalName: `payslip-${period}.pdf`,
+      mimeType: "application/pdf",
+      sizeBytes: buffer.byteLength,
       uploadedBy: generatedByUserId,
       isVerified: true,
     },
